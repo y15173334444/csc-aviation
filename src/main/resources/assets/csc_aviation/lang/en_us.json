@@ -1,0 +1,17 @@
+{
+  "itemGroup.csc_aviation": "CSC: Aviation",
+  "block.csc_aviation.cyclic_rotor": "Cyclic Pitch Rotor Hub",
+  "block.csc_aviation.cyclic_rotor.top_hint": "Top indicates the rotor direction",
+  "gui.csc_aviation.rotor.title": "Rotor Hub",
+  "gui.csc_aviation.rotor.unavailable": "Rotor Hub — n/a",
+  "gui.csc_aviation.rotor.count": "Blade bases",
+  "gui.csc_aviation.rotor.assemble_all": "Assemble all",
+  "gui.csc_aviation.rotor.retract_all": "Retract all",
+  "gui.csc_aviation.rotor.assembled": "assembled",
+  "gui.csc_aviation.rotor.retracted": "retracted",
+  "gui.csc_aviation.rotor.has_structure": "has structure",
+  "gui.csc_aviation.rotor.blade": "Blade %s",
+  "gui.csc_aviation.rotor.radius": "Blade %s radius",
+  "gui.csc_aviation.rotor.angle": "Blade %s angle",
+  "gui.csc_aviation.rotor.delete": "Delete blade %s"
+}

@@ -1,0 +1,67 @@
+package io.github.y15173334444.csc_aviation.rotor;
+
+/**
+ * 周期变距节点一次求值写进旋翼核心的控制量（纯值对象）。四部分对应节点 A–D：
+ * 周期变距俯仰（x/y/s）、基础攻角（a）、RPM/油门双输入（rpm/throttle/mode）、
+ * 旋转方向（reverse）。构造期全部钳制到合法域；{@link #targetRpm()} 把双输入模式
+ * 与方向合成带符号目标转速。
+ *
+ * <p>Pure control value written into the rotor hub by one cyclic-pitch node evaluation.
+ * The four parts mirror the node's A–D: cyclic pitch (x/y/s), collective (a), the dual
+ * RPM/throttle input (rpm/throttle/mode) and the rotation direction (reverse). The
+ * constructor clamps everything into range; {@link #targetRpm()} folds the dual-input
+ * mode and the direction into a signed target RPM.</p>
+ *
+ * @param x 周期变距分量 x ∈ [-1,1] / the cyclic component x
+ * @param y 周期变距分量 y ∈ [-1,1] / the cyclic component y
+ * @param maxTiltDeg 周期变距最大倾角 s ∈ [0,90] / the cyclic max tilt s
+ * @param basePitchDeg 基础攻角 a ∈ [-90,90] / the collective base pitch a
+ * @param rpm RPM 输入 ∈ [-512,512] / the RPM input
+ * @param throttle 油门输入 ∈ [-1,1] / the throttle input
+ * @param mode 双输入模式 / the dual-input mode
+ * @param reverse 反向（true = 目标转速取反）/ reverse (true = negate the target RPM)
+ */
+public record RotorControl(float x, float y, float maxTiltDeg, float basePitchDeg,
+                           float rpm, float throttle, Mode mode, boolean reverse) {
+
+    /** 双输入模式。/ the dual-input mode. */
+    public enum Mode {
+        /** 油门模式：目标转速 = 油门 × 512。/ throttle mode: target = throttle × 512. */
+        THROTTLE,
+        /** RPM 模式：目标转速 = RPM 输入。/ RPM mode: target = the RPM input. */
+        RPM
+    }
+
+    /** 全零控制（静止、零攻角）。/ an all-zero control (stopped, zero pitch). */
+    public static final RotorControl IDLE =
+        new RotorControl(0f, 0f, 0f, 0f, 0f, 0f, Mode.THROTTLE, false);
+
+    /** 规则化：x/y 钳 [-1,1]、s 钳 [0,90]、a 钳 [-90,90]、rpm 钳 [-512,512]、
+     *  油门钳 [-1,1]；mode 缺省 = 油门档。/ Normalizes: x/y clamp to [-1,1], s to
+     *  [0,90], a to [-90,90], rpm to [-512,512], throttle to [-1,1]; a null mode reads
+     *  as throttle. */
+    public RotorControl {
+        x = CyclicPitchMath.clamp(x, -1f, 1f);
+        y = CyclicPitchMath.clamp(y, -1f, 1f);
+        maxTiltDeg = CyclicPitchMath.clamp(maxTiltDeg, 0f, CyclicPitchMath.MAX_TILT_DEG);
+        basePitchDeg = CyclicPitchMath.clamp(basePitchDeg, -CyclicPitchMath.PITCH_LIMIT_DEG,
+            CyclicPitchMath.PITCH_LIMIT_DEG);
+        rpm = CyclicPitchMath.clamp(rpm, -CyclicPitchMath.MAX_RPM, CyclicPitchMath.MAX_RPM);
+        throttle = CyclicPitchMath.clamp(throttle, -1f, 1f);
+        mode = mode == null ? Mode.THROTTLE : mode;
+    }
+
+    /** 双输入模式合成后的目标转速（未含方向）。/ the target RPM after folding the
+     *  dual-input mode (direction not applied).
+     *  @return 目标转速 / the target RPM */
+    public float magnitudeRpm() {
+        return mode == Mode.RPM ? rpm : CyclicPitchMath.rpmFromThrottle(throttle);
+    }
+
+    /** 带符号目标转速（方向已应用）。/ the signed target RPM (direction applied).
+     *  @return 目标转速 / the target RPM */
+    public float targetRpm() {
+        float magnitude = magnitudeRpm();
+        return reverse ? -magnitude : magnitude;
+    }
+}

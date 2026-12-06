@@ -1,0 +1,17 @@
+{
+  "itemGroup.csc_aviation": "机械动力：蓝图计算机 — 航空",
+  "block.csc_aviation.cyclic_rotor": "周期变距旋翼核心",
+  "block.csc_aviation.cyclic_rotor.top_hint": "顶部指示旋翼方向",
+  "gui.csc_aviation.rotor.title": "旋翼核心",
+  "gui.csc_aviation.rotor.unavailable": "旋翼核心 — 不可用",
+  "gui.csc_aviation.rotor.count": "物理叶片底座数量",
+  "gui.csc_aviation.rotor.assemble_all": "组装全部",
+  "gui.csc_aviation.rotor.retract_all": "收起全部",
+  "gui.csc_aviation.rotor.assembled": "已组装",
+  "gui.csc_aviation.rotor.retracted": "已收起",
+  "gui.csc_aviation.rotor.has_structure": "有结构",
+  "gui.csc_aviation.rotor.blade": "叶片 %s",
+  "gui.csc_aviation.rotor.radius": "叶片 %s 半径",
+  "gui.csc_aviation.rotor.angle": "叶片 %s 角度",
+  "gui.csc_aviation.rotor.delete": "删除叶片 %s"
+}

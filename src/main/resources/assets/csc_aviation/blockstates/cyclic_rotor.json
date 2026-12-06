@@ -1,0 +1,12 @@
+{
+  "variants": {
+    "facing=north,active=false": { "model": "csc_aviation:block/cyclic_rotor" },
+    "facing=east,active=false": { "model": "csc_aviation:block/cyclic_rotor", "y": 90 },
+    "facing=south,active=false": { "model": "csc_aviation:block/cyclic_rotor", "y": 180 },
+    "facing=west,active=false": { "model": "csc_aviation:block/cyclic_rotor", "y": 270 },
+    "facing=north,active=true": { "model": "csc_aviation:block/cyclic_rotor_active" },
+    "facing=east,active=true": { "model": "csc_aviation:block/cyclic_rotor_active", "y": 90 },
+    "facing=south,active=true": { "model": "csc_aviation:block/cyclic_rotor_active", "y": 180 },
+    "facing=west,active=true": { "model": "csc_aviation:block/cyclic_rotor_active", "y": 270 }
+  }
+}

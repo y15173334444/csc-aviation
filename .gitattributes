@@ -1,0 +1,4 @@
+# 逐字 checkout：全仓禁 EOL 转换（库内内容恒 LF；与主仓同规则）。
+# Verbatim checkout: EOL conversion disabled repo-wide (committed content stays LF,
+# the same rule as the main repo).
+* -text
