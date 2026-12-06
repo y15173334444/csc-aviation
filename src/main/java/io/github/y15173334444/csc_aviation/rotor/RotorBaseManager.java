@@ -123,6 +123,14 @@ public final class RotorBaseManager {
         pose.position().set(hubRootWorld(base));
         if (!(container.allocateNewSubLevel(pose) instanceof ServerSubLevel sub)) return false;
         ServerLevelPlot plot = sub.getPlot();
+        // 关键：先建中心区块。EmbeddedPlotLevelAccessor.setBlock 不会替目标区块生成，
+        // 区块缺席时方块静默丢失 → 空子级质量 0 → Sable 移除 + Rapier 空体 panic
+        // （实机 2026-12-07 复现）。
+        // Critical: create the centre chunk first. EmbeddedPlotLevelAccessor.setBlock never
+        // generates the target chunk; with the chunk absent the blocks are silently lost →
+        // a massless sub-level → Sable removal + the Rapier empty-body panic (measured
+        // 2026-12-07).
+        plot.newEmptyChunk(plot.getCenterChunk());
 
         boolean placed = false;
         if (base.hasStructure()) {
@@ -145,6 +153,13 @@ public final class RotorBaseManager {
             BladeBase.placePrefab(plot.getEmbeddedLevelAccessor());
         }
         sub.updateLastPose();
+        // 空体守卫：不给物理管线送质量 0 的刚体（Sable 的浮力步会 panic）。
+        // Empty-body guard: never hand a zero-mass rigid body to the physics pipeline
+        // (Sable's buoyancy step panics).
+        if (sub.getMassTracker().isInvalid()) {
+            container.removeSubLevel(sub, SubLevelRemovalReason.REMOVED);
+            return false;
+        }
         base.subLevelId = sub.getUniqueId();
         base.assembled = true;
         hub.setChanged();
@@ -228,9 +243,16 @@ public final class RotorBaseManager {
 
         Vector3d rootWorld = hubRootWorld(base);
         Pose3d pose = sub.logicalPose();
+        // 质心以质量表为准：手工分配的子级 pose.rotationPoint 可能还是 0（未组装路径），
+        // 拿它当偏移会把底座扔到极远坐标（实测：Y 越界被 Sable 移除后 Rapier panic）。
+        // The mass table is the source of COM: a hand-allocated sub-level may still carry
+        // rotationPoint 0 (no assembly pass), and using it as the offset throws the base to
+        // an extreme coordinate (measured: extreme-Y removal, then the Rapier panic).
+        var mass = sub.getMassTracker();
+        if (mass.isInvalid()) return;
         Vector3d rootPlot = new Vector3d(sub.getPlot().getCenterBlock().getX(),
             sub.getPlot().getCenterBlock().getY(), sub.getPlot().getCenterBlock().getZ());
-        Vector3d delta = rootPlot.sub(pose.rotationPoint(), new Vector3d());
+        Vector3d delta = rootPlot.sub(new Vector3d(mass.getCenterOfMass()), new Vector3d());
         delta.mul(pose.scale());
         Vector3d worldPos = rootWorld.sub(orientation.transform(delta, new Vector3d()));
 
