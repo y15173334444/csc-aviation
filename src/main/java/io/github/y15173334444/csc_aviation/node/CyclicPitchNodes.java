@@ -85,7 +85,8 @@ public final class CyclicPitchNodes {
                 number("a", false),
                 number("rpm", false),
                 number("throttle", false),
-                number("mode", false),
+                new CustomNodeType.CustomParam("rpmMode",
+                    CustomNodeType.CustomParam.ParamKind.BOOL),
                 new CustomNodeType.CustomParam("reverse",
                     CustomNodeType.CustomParam.ParamKind.BOOL)),
             new CustomNodeUi(CustomNodeUi.NONE.body(),
@@ -93,8 +94,7 @@ public final class CyclicPitchNodes {
                     CustomWidget.slider("s", 0f, 90f, 1f, PIN_S),
                     CustomWidget.slider("a", -90f, 90f, 1f, PIN_A),
                     CustomWidget.slider("rpm", -512f, 512f, 1f, PIN_RPM),
-                    CustomWidget.slider("throttle", -1f, 1f, 0.01f, PIN_THROTTLE),
-                    CustomWidget.cycler("mode", 2)),
+                    CustomWidget.slider("throttle", -1f, 1f, 0.01f, PIN_THROTTLE)),
                 List.of(new CustomPad("x", "y", PIN_X, PIN_Y))));
     }
 
@@ -124,12 +124,26 @@ public final class CyclicPitchNodes {
                 value(ctx, PIN_A, "a"),
                 value(ctx, PIN_RPM, "rpm"),
                 value(ctx, PIN_THROTTLE, "throttle"),
-                Math.round(value(ctx, -1, "mode")) == 1
-                    ? RotorControl.Mode.RPM : RotorControl.Mode.THROTTLE,
+                resolveMode(ctx),
                 ctx.boolParam("reverse"));
             hub.applyControl(control);
             return CustomNodeResult.done(hub.targetRpm(), hub.representativePitch());
         };
+    }
+
+    /** 双输入模式：只接 rpm → RPM 档；只接 throttle → 油门档；两路都接（或都不接）看
+     *  编辑区的「RPM 模式」开关。这样单路接线的直觉用法不必再手动切档。
+     *  Dual-input mode: rpm wired only → RPM; throttle wired only → throttle; both (or
+     *  neither) wired → the edit area's "RPM mode" switch. A single wired input needs no
+     *  manual mode flip.
+     *  @param ctx 求值上下文 / the evaluation context
+     *  @return 模式 / the mode */
+    private static RotorControl.Mode resolveMode(CustomNodeContext ctx) {
+        boolean rpm = ctx.inputConnected(PIN_RPM);
+        boolean throttle = ctx.inputConnected(PIN_THROTTLE);
+        if (rpm && !throttle) return RotorControl.Mode.RPM;
+        if (throttle && !rpm) return RotorControl.Mode.THROTTLE;
+        return ctx.boolParam("rpmMode") ? RotorControl.Mode.RPM : RotorControl.Mode.THROTTLE;
     }
 
     /** 值分流：接入（引脚有连线）读引脚，未接入读手动参数。inset {@code pin < 0} = 纯参数

@@ -24,7 +24,7 @@ class CyclicPitchNodesTest {
         assertEquals(6, spec.inputs());
         assertEquals(2, spec.outputs());
         assertEquals(1, spec.ui().padCount());
-        assertEquals(5, spec.ui().widgetCount());
+        assertEquals(4, spec.ui().widgetCount());
         assertEquals(8, spec.paramCount());
         assertNotNull(CyclicPitchNodes.behavior());
     }
