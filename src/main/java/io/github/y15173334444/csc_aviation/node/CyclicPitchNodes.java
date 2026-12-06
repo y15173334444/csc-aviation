@@ -59,13 +59,14 @@ public final class CyclicPitchNodes {
         .withLightRecompile()
         .withStopSlot(HostGraphType.StopSlot.AFTER_GRAPH_CHECK);
 
-    /** 输入引脚序位（A–C）。/ input-pin ordinals (A–C). */
+    /** 输入引脚序位（A–C）：油门/RPM 共用第 5 个引脚，模式在编辑区切换。
+     *  Input-pin ordinals (A–C): throttle/RPM share the fifth pin; the mode switches in
+     *  the edit area. */
     public static final int PIN_X = 0;
     public static final int PIN_Y = 1;
     public static final int PIN_S = 2;
     public static final int PIN_A = 3;
-    public static final int PIN_RPM = 4;
-    public static final int PIN_THROTTLE = 5;
+    public static final int PIN_DRIVE = 4;
 
     private CyclicPitchNodes() {}
 
@@ -76,7 +77,7 @@ public final class CyclicPitchNodes {
      *  @return schema / the schema */
     public static CustomNodeType schema() {
         return new CustomNodeType(NODE_ID, "周期变距 / Cyclic Pitch",
-            List.of("x", "y", "s", "a", "rpm", "throttle"),
+            List.of("x", "y", "s", "a", "drive"),
             List.of("rpm", "pitch"),
             List.of(
                 number("x", false),
@@ -93,8 +94,13 @@ public final class CyclicPitchNodes {
                 List.of(
                     CustomWidget.slider("s", 0f, 90f, 1f, PIN_S),
                     CustomWidget.slider("a", -90f, 90f, 1f, PIN_A),
-                    CustomWidget.slider("rpm", -512f, 512f, 1f, PIN_RPM),
-                    CustomWidget.slider("throttle", -1f, 1f, 0.01f, PIN_THROTTLE)),
+                    // 同一个引脚，两个手动域：模式开关决定读哪个；接入时两行都只读显示
+                    // 线圈值（未选中的那行仅供参考）。
+                    // One pin, two manual domains: the mode switch picks the one to use;
+                    // while connected both rows show the wire value read-only (the inactive
+                    // one is a reference).
+                    CustomWidget.slider("rpm", -512f, 512f, 1f, PIN_DRIVE),
+                    CustomWidget.slider("throttle", -1f, 1f, 0.01f, PIN_DRIVE)),
                 List.of(new CustomPad("x", "y", PIN_X, PIN_Y))));
     }
 
@@ -117,33 +123,20 @@ public final class CyclicPitchNodes {
                 return CustomNodeResult.done(0f, 0f);
             }
 
+            boolean rpmMode = ctx.boolParam("rpmMode");
+            float drive = value(ctx, PIN_DRIVE, rpmMode ? "rpm" : "throttle");
             RotorControl control = new RotorControl(
                 value(ctx, PIN_X, "x"),
                 value(ctx, PIN_Y, "y"),
                 value(ctx, PIN_S, "s"),
                 value(ctx, PIN_A, "a"),
-                value(ctx, PIN_RPM, "rpm"),
-                value(ctx, PIN_THROTTLE, "throttle"),
-                resolveMode(ctx),
+                rpmMode ? drive : 0f,
+                rpmMode ? 0f : drive,
+                rpmMode ? RotorControl.Mode.RPM : RotorControl.Mode.THROTTLE,
                 ctx.boolParam("reverse"));
             hub.applyControl(control);
             return CustomNodeResult.done(hub.targetRpm(), hub.representativePitch());
         };
-    }
-
-    /** 双输入模式：只接 rpm → RPM 档；只接 throttle → 油门档；两路都接（或都不接）看
-     *  编辑区的「RPM 模式」开关。这样单路接线的直觉用法不必再手动切档。
-     *  Dual-input mode: rpm wired only → RPM; throttle wired only → throttle; both (or
-     *  neither) wired → the edit area's "RPM mode" switch. A single wired input needs no
-     *  manual mode flip.
-     *  @param ctx 求值上下文 / the evaluation context
-     *  @return 模式 / the mode */
-    private static RotorControl.Mode resolveMode(CustomNodeContext ctx) {
-        boolean rpm = ctx.inputConnected(PIN_RPM);
-        boolean throttle = ctx.inputConnected(PIN_THROTTLE);
-        if (rpm && !throttle) return RotorControl.Mode.RPM;
-        if (throttle && !rpm) return RotorControl.Mode.THROTTLE;
-        return ctx.boolParam("rpmMode") ? RotorControl.Mode.RPM : RotorControl.Mode.THROTTLE;
     }
 
     /** 值分流：接入（引脚有连线）读引脚，未接入读手动参数。inset {@code pin < 0} = 纯参数

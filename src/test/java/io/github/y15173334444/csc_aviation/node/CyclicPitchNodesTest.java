@@ -21,7 +21,7 @@ class CyclicPitchNodesTest {
     void schemaDeclaresTheFourParts() {
         CustomNodeType spec = CyclicPitchNodes.schema();
         assertEquals(CyclicPitchNodes.NODE_ID, spec.id());
-        assertEquals(6, spec.inputs());
+        assertEquals(5, spec.inputs());
         assertEquals(2, spec.outputs());
         assertEquals(1, spec.ui().padCount());
         assertEquals(4, spec.ui().widgetCount());
@@ -43,8 +43,9 @@ class CyclicPitchNodesTest {
         assertEquals(4, sliders.size());
         assertEquals(CyclicPitchNodes.PIN_S, sliders.get(0).pin());
         assertEquals(CyclicPitchNodes.PIN_A, sliders.get(1).pin());
-        assertEquals(CyclicPitchNodes.PIN_RPM, sliders.get(2).pin());
-        assertEquals(CyclicPitchNodes.PIN_THROTTLE, sliders.get(3).pin());
+        // rpm 与 throttle 共用同一个 drive 引脚。
+        assertEquals(CyclicPitchNodes.PIN_DRIVE, sliders.get(2).pin());
+        assertEquals(CyclicPitchNodes.PIN_DRIVE, sliders.get(3).pin());
         assertTrue(sliders.get(0).max() > sliders.get(0).min());
     }
 
