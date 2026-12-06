@@ -80,9 +80,25 @@ public record RotorActionPacket(BlockPos pos, Action action, int index, float a,
         ctx.enqueueWork(() -> {
             var player = ctx.player();
             if (!(player.level() instanceof ServerLevel level)) return;
-            if (player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) > 64.0 * 64.0)
+            // 距离门按 Sable 的世界距离算：底座/核心可能在子级里（plot 坐标离玩家两千万格）。
+            // The gate uses Sable's world distance: a hub inside a sub-level sits at plot
+            // coordinates (20M blocks from the player in raw terms).
+            double distanceSq = dev.ryanhcode.sable.companion.SableCompanion.INSTANCE
+                .distanceSquaredWithSubLevels(level,
+                    new org.joml.Vector3d(player.getX(), player.getY(), player.getZ()),
+                    new org.joml.Vector3d(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5));
+            if (distanceSq > 64.0 * 64.0) {
+                org.slf4j.LoggerFactory.getLogger("csc_aviation").warn(
+                    "[aviation] action {} rejected: distance^2 {} at {}", action, distanceSq, pos);
                 return;
-            if (!(level.getBlockEntity(pos) instanceof CyclicRotorBlockEntity hub)) return;
+            }
+            if (!(level.getBlockEntity(pos) instanceof CyclicRotorBlockEntity hub)) {
+                org.slf4j.LoggerFactory.getLogger("csc_aviation")
+                    .warn("[aviation] action {} rejected: no rotor hub at {}", action, pos);
+                return;
+            }
+            org.slf4j.LoggerFactory.getLogger("csc_aviation")
+                .info("[aviation] action {} idx={} a={} b={} at {}", action, index, a, b, pos);
             var bases = hub.bases();
             switch (action) {
                 case SET_COUNT -> hub.setBaseCount(Math.round(a));

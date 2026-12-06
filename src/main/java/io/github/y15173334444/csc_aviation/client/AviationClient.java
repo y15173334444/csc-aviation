@@ -29,18 +29,25 @@ import net.neoforged.neoforge.network.PacketDistributor;
 @EventBusSubscriber(modid = Aviation.MOD_ID, value = Dist.CLIENT)
 public final class AviationClient {
 
+    private static final org.slf4j.Logger LOGGER =
+        org.slf4j.LoggerFactory.getLogger("csc_aviation");
+
     private AviationClient() {}
 
     /** 客户端初始化期登记设置页。/ Registers the settings page at client setup.
      *  @param event 客户端 setup 事件 / the client setup event */
     @SubscribeEvent
     public static void onClientSetup(FMLClientSetupEvent event) {
-        event.enqueueWork(() -> BlockSettingsPanels.register(
-            Aviation.CYCLIC_ROTOR.getId().toString(), new RotorPanel()));
+        event.enqueueWork(() -> {
+            String blockId = Aviation.CYCLIC_ROTOR.getId().toString();
+            LOGGER.info("[aviation] registering rotor panel for block id {}", blockId);
+            BlockSettingsPanels.register(blockId, new RotorPanel());
+        });
     }
 
     private static void send(net.minecraft.core.BlockPos pos, RotorActionPacket.Action action,
                              int index, float a, float b) {
+        LOGGER.info("[aviation] send {} idx={} a={} b={} at {}", action, index, a, b, pos);
         PacketDistributor.sendToServer(new RotorActionPacket(pos, action, index, a, b));
     }
 
@@ -58,9 +65,12 @@ public final class AviationClient {
         @Override
         public void build(BlockSettingsContext context, BlockSettingsUi ui) {
             if (!(context.blockEntity() instanceof CyclicRotorBlockEntity hub)) {
+                LOGGER.warn("[aviation] panel build without a rotor hub: pos={} be={}",
+                    context.pos(), context.blockEntity());
                 ui.button(Component.translatable("gui.csc_aviation.rotor.unavailable").getString(), () -> { });
                 return;
             }
+            LOGGER.info("[aviation] panel build: pos={} bases={}", context.pos(), hub.bases().count());
             var pos = context.pos();
             ui.slider(Component.translatable("gui.csc_aviation.rotor.count").getString(),
                 1f, RotorBaseManager.MAX_BASES, 1f, hub.baseCount(),

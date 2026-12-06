@@ -24,6 +24,7 @@ import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
 import org.joml.Quaterniond;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
@@ -238,8 +239,9 @@ public final class RotorBaseManager {
             hub.control().basePitchDeg(), hub.control().maxTiltDeg(),
             hub.control().x(), hub.control().y(), psi);
 
-        Quaterniond orientation = new Quaterniond().rotateY(-psi);
-        orientation.mul(new Quaterniond().rotateX(Math.toRadians(pitch)));
+        Quaterniond orientation = hubFrame()
+            .mul(new Quaterniond().rotateY(-psi))
+            .mul(new Quaterniond().rotateX(Math.toRadians(pitch)));
 
         Vector3d rootWorld = hubRootWorld(base);
         Pose3d pose = sub.logicalPose();
@@ -268,11 +270,34 @@ public final class RotorBaseManager {
         sub.updateLastPose();
     }
 
+    /** 核心所在子级的朝向（核心在普通世界 = 单位四元数）。/ The orientation of the
+     *  sub-level containing the hub (identity when the hub sits in the ordinary world). */
+    private Quaterniond hubFrame() {
+        Level level = hub.getLevel();
+        if (level == null) return new Quaterniond();
+        var containing = dev.ryanhcode.sable.companion.SableCompanion.INSTANCE
+            .getContaining(level, hub.getBlockPos());
+        if (containing == null) return new Quaterniond();
+        return new Quaterniond(containing.logicalPose().orientation());
+    }
+
+    /** 核心的世界中心（在子级里时经 Sable 投影出世界坐标）。/ The hub's world centre
+     *  (projected out of the sub-level when it sits inside one). */
+    private Vector3d hubWorldCenter() {
+        Level level = hub.getLevel();
+        Vector3d local = JOMLConversion.atCenterOf(hub.getBlockPos());
+        local.y += 0.6;
+        if (level == null) return local;
+        return dev.ryanhcode.sable.companion.SableCompanion.INSTANCE
+            .projectOutOfSubLevel(level, local, new Vector3d());
+    }
+
     private Vector3d hubRootWorld(BladeBase base) {
         double psi = hub.rotorAngleRadians() + base.mountAngle;
-        Vector3d center = JOMLConversion.atCenterOf(hub.getBlockPos());
-        center.y += 0.6;
-        return center.add(Math.cos(psi) * base.radius, 0.0, Math.sin(psi) * base.radius);
+        Vector3d radial = new Vector3d(Math.cos(psi) * base.radius, 0.0,
+            Math.sin(psi) * base.radius);
+        hubFrame().transform(radial);
+        return hubWorldCenter().add(radial);
     }
 
     private static ServerSubLevel resolve(ServerLevel level, BladeBase base) {
