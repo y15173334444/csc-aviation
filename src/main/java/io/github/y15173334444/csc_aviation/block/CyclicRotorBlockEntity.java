@@ -87,6 +87,11 @@ public class CyclicRotorBlockEntity extends SplitShaftBlockEntity {
     public CyclicRotorBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
         super(type, pos, state);
         this.graph = HostGraphs.bind(this, CyclicPitchNodes.HOST_SPEC, new HostGraphBehavior() {});
+        // 自声明键登记（bind 已声明该键；归属两路放行的第二路）。幂等。
+        // Enrol the self-declared key (bind declared it; path 2 of the ownership rules).
+        // Idempotent.
+        io.github.y15173334444.create_schematic_compute.api.CustomNodes.admitToHost(
+            CyclicPitchNodes.NODE_ID, CyclicPitchNodes.HOST_KEY);
         this.bases = new RotorBaseManager(this, 4);
         RotorPhysics.register(this);
     }

@@ -89,11 +89,14 @@ public final class Aviation {
         // ① Register the cyclic-pitch node: schema (sliders/pad included) + behavior.
         CustomNodes.register(CyclicPitchNodes.schema(), CyclicPitchNodes.behavior());
 
-        // ② 名单制登记：蓝图机宿主 + 本模组旋翼核心的自持图宿主键（两路放行各一）。
-        // ② Roster enrolment: the blueprint host plus this mod's rotor self-graph host key
-        //    (one per ownership path).
+        // ② 名单制登记：蓝图机宿主（显式白名单）。自持图宿主键的登记在旋翼核心 BE 的
+        //    构造期、HostGraphs.bind 声明该键之后（自声明键必须先声明后登记，否则归属
+        //    两路放行会拒绝——实测启动崩溃即此顺序）。
+        // ② Roster enrolment: the blueprint host (the explicit allowlist). The self-graph
+        //    host key enrols in the hub BE's constructor, after HostGraphs.bind declares
+        //    it (a self-declared key must be declared before admission, or the two-path
+        //    ownership refuses it — the measured boot crash was exactly this order).
         CustomNodes.admitToHost(CyclicPitchNodes.NODE_ID, CustomNodes.HOST_BLUEPRINT);
-        CustomNodes.admitToHost(CyclicPitchNodes.NODE_ID, CyclicPitchNodes.HOST_KEY);
     }
 
     /** 网络注册：侧栏旋翼设置页的操作包（C→S）。/ Payload registration: the sidebar rotor
