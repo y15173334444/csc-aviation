@@ -48,11 +48,15 @@ import java.util.UUID;
  */
 public final class RotorBaseManager {
 
+    private static final org.slf4j.Logger LOGGER =
+        org.slf4j.LoggerFactory.getLogger("csc_aviation");
+
     /** 底座数量上限（侧栏可调）。/ the base-count ceiling (sidebar-adjustable). */
     public static final int MAX_BASES = 8;
 
     private final CyclicRotorBlockEntity hub;
     private final List<BladeBase> bases = new ArrayList<>();
+    private long poseProbe;
 
     /**
      * 构造。/ Constructor.
@@ -118,11 +122,19 @@ public final class RotorBaseManager {
         BladeBase base = bases.get(index);
         if (base.assembled) return true;
         SubLevelContainer container = SubLevelContainer.getContainer(level);
-        if (container == null) return false;
+        if (container == null) {
+            LOGGER.warn("[aviation] assemble {}: no sub-level container on {}", index, level);
+            return false;
+        }
 
         Pose3d pose = new Pose3d();
         pose.position().set(hubRootWorld(base));
-        if (!(container.allocateNewSubLevel(pose) instanceof ServerSubLevel sub)) return false;
+        LOGGER.info("[aviation] assemble {}: hub={} root={} radius={}",
+            index, hub.getBlockPos(), pose.position(), base.radius);
+        if (!(container.allocateNewSubLevel(pose) instanceof ServerSubLevel sub)) {
+            LOGGER.warn("[aviation] assemble {}: allocate returned a non-server sub-level", index);
+            return false;
+        }
         ServerLevelPlot plot = sub.getPlot();
         // 关键：先建中心区块。EmbeddedPlotLevelAccessor.setBlock 不会替目标区块生成，
         // 区块缺席时方块静默丢失 → 空子级质量 0 → Sable 移除 + Rapier 空体 panic
@@ -158,9 +170,13 @@ public final class RotorBaseManager {
         // Empty-body guard: never hand a zero-mass rigid body to the physics pipeline
         // (Sable's buoyancy step panics).
         if (sub.getMassTracker().isInvalid()) {
+            LOGGER.warn("[aviation] assemble {}: sub-level {} still has no mass; removing",
+                index, sub.getUniqueId());
             container.removeSubLevel(sub, SubLevelRemovalReason.REMOVED);
             return false;
         }
+        LOGGER.info("[aviation] assemble {}: sub={} mass={}", index, sub.getUniqueId(),
+            sub.getMassTracker().getMass());
         base.subLevelId = sub.getUniqueId();
         base.assembled = true;
         hub.setChanged();
@@ -217,6 +233,10 @@ public final class RotorBaseManager {
         for (BladeBase base : bases) if (base.assembled) { any = true; break; }
         if (!any) return;
         hub.advanceRotor(dt);
+        if ((++poseProbe % 200) == 0) {
+            LOGGER.info("[aviation] pose tick: angle={} targetRpm={} base0={}",
+                hub.rotorAngleRadians(), hub.control().targetRpm(), hub.control().basePitchDeg());
+        }
         for (BladeBase base : bases) {
             if (!base.assembled) continue;
             ServerSubLevel sub = resolve(level, base);

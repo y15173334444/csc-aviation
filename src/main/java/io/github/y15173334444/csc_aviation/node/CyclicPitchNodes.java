@@ -110,8 +110,12 @@ public final class CyclicPitchNodes {
             ServerLevel level = ctx.level();
             BlockPos target = NodeInputs.resolveTarget(ctx.textParam("pos"), ctx.hostPos());
             if (level == null || target == null) return CustomNodeResult.done(0f, 0f);
-            if (!(level.getBlockEntity(target) instanceof CyclicRotorBlockEntity hub))
+            if (!(level.getBlockEntity(target) instanceof CyclicRotorBlockEntity hub)) {
+                if (ctx.tick() % 100 == 0)
+                    org.slf4j.LoggerFactory.getLogger("csc_aviation").warn(
+                        "[aviation] node target {} is not a rotor hub (host {})", target, ctx.hostPos());
                 return CustomNodeResult.done(0f, 0f);
+            }
 
             RotorControl control = new RotorControl(
                 value(ctx, PIN_X, "x"),

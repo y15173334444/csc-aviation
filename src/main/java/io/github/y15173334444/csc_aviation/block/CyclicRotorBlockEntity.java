@@ -44,6 +44,9 @@ import net.minecraft.world.level.block.state.BlockState;
  */
 public class CyclicRotorBlockEntity extends SplitShaftBlockEntity {
 
+    private static final org.slf4j.Logger LOGGER =
+        org.slf4j.LoggerFactory.getLogger("csc_aviation");
+
     /** 应力常量项（SU，与输出转速无关）。/ the constant stress term (SU, independent of output speed). */
     public static final float BASE_STRESS = 4f;
     /** 应力曲线斜率（SU per RPM of output）。/ the stress curve slope (SU per output RPM). */
@@ -60,6 +63,9 @@ public class CyclicRotorBlockEntity extends SplitShaftBlockEntity {
 
     /** 旋翼累计转角（弧度，含方向）。/ the accumulated rotor angle (radians, direction included). */
     private double rotorAngleRad;
+
+    /** tick 探针计数。/ tick-probe counter. */
+    private long tickProbe;
 
     /** 物理叶片底座管理器（②③④：独立 Sable 子级 + 逐底座攻角 + 结构 NBT）。
      *  The physical blade-base manager (②③④: independent Sable sub-levels, per-base
@@ -102,6 +108,13 @@ public class CyclicRotorBlockEntity extends SplitShaftBlockEntity {
     public void tick() {
         super.tick();
         graph.tick();
+        if (!level.isClientSide && (++tickProbe % 100) == 0) {
+            var containing = dev.ryanhcode.sable.companion.SableCompanion.INSTANCE
+                .getContaining(level, worldPosition);
+            LOGGER.info("[aviation] hub tick: speed={} theoretical={} network={} target={} subLevel={}",
+                getSpeed(), getTheoreticalSpeed(), hasNetwork(), control.targetRpm(),
+                containing != null ? containing.getUniqueId() : "world");
+        }
         // 旋翼角由物理子步推进（RotorBaseManager.tickPhysics），这里不再重复。
         // The rotor angle advances per physics substep (RotorBaseManager.tickPhysics);
         // never twice.
@@ -189,7 +202,19 @@ public class CyclicRotorBlockEntity extends SplitShaftBlockEntity {
         control = next;
         setChanged();
         syncActive();
+        // 转速比变了：Create 的邻居速度是传播时缓存的，只改 modifier 不会重算——
+        // 必须重挂动力网络（ChainGearshift 同款）。
+        // The ratio changed: Create caches neighbour speeds at propagation time, so
+        // changing the modifier alone never recomputes — detach/attach the network
+        // (the ChainGearshift pattern).
+        if (hasNetwork()) {
+            detachKinetics();
+            attachKinetics();
+        }
         refreshStress();
+        LOGGER.info("[aviation] control -> targetRpm={} base={} tilt={} x={} y={} mode={} rev={}",
+            control.targetRpm(), control.basePitchDeg(), control.maxTiltDeg(),
+            control.x(), control.y(), control.mode(), control.reverse());
         Level level = getLevel();
         if (level != null && !level.isClientSide)
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
