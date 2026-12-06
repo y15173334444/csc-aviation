@@ -130,7 +130,7 @@ public final class RotorBaseManager {
         // generates the target chunk; with the chunk absent the blocks are silently lost →
         // a massless sub-level → Sable removal + the Rapier empty-body panic (measured
         // 2026-12-07).
-        plot.newEmptyChunk(plot.getCenterChunk());
+        ensureChunk(plot, plot.getCenterChunk());
 
         boolean placed = false;
         if (base.hasStructure()) {
@@ -307,11 +307,20 @@ public final class RotorBaseManager {
         return template.save(new CompoundTag());
     }
 
+    /** 建区块（幂等：已存在的跳过；newEmptyChunk 对重复创建会抛异常）。
+     *  Creates a chunk (idempotent: existing ones are skipped; newEmptyChunk throws on a
+     *  duplicate).
+     *  @param plot 绘图 / the plot
+     *  @param global 全局区块坐标 / the global chunk position */
+    private static void ensureChunk(ServerLevelPlot plot, ChunkPos global) {
+        if (plot.getChunkHolder(plot.toLocal(global)) == null) plot.newEmptyChunk(global);
+    }
+
     private static void preCreateChunks(ServerLevelPlot plot, BoundingBox box) {
         ChunkPos center = plot.getCenterChunk();
         for (int cx = box.minX() >> 4; cx <= box.maxX() >> 4; cx++)
             for (int cz = box.minZ() >> 4; cz <= box.maxZ() >> 4; cz++)
-                plot.newEmptyChunk(new ChunkPos(center.x + cx, center.z + cz));
+                ensureChunk(plot, new ChunkPos(center.x + cx, center.z + cz));
     }
 
     /**
