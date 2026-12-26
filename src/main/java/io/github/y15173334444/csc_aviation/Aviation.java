@@ -1,5 +1,8 @@
 package io.github.y15173334444.csc_aviation;
 
+import io.github.y15173334444.csc_aviation.block.BladePlateBlock;
+import io.github.y15173334444.csc_aviation.block.CoaxialRotorBlock;
+import io.github.y15173334444.csc_aviation.block.CoaxialRotorTopBlock;
 import io.github.y15173334444.csc_aviation.block.CyclicRotorBlock;
 import io.github.y15173334444.csc_aviation.block.CyclicRotorBlockEntity;
 import io.github.y15173334444.csc_aviation.node.CyclicPitchNodes;
@@ -10,9 +13,14 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.material.MapColor;
+import net.minecraft.world.level.material.PushReaction;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredItem;
@@ -42,23 +50,43 @@ public final class Aviation {
 
     /** 旋翼核心方块。/ the rotor hub block. */
     public static final DeferredBlock<CyclicRotorBlock> CYCLIC_ROTOR =
-        BLOCKS.registerBlock("cyclic_rotor", CyclicRotorBlock::new);
+        BLOCKS.registerBlock("cyclic_rotor", CyclicRotorBlock::new, CyclicRotorBlock.defaultProperties());
+
+    /** 共轴旋翼的下层是唯一宿主。 / Only the lower coaxial hub owns a block entity. */
+    public static final DeferredBlock<CoaxialRotorBlock> COAXIAL_ROTOR =
+        BLOCKS.registerBlock("coaxial_rotor", CoaxialRotorBlock::new, CyclicRotorBlock.defaultProperties());
+    /** 上层只随下层放置。 / The upper casing has no standalone item. */
+    public static final DeferredBlock<CoaxialRotorTopBlock> COAXIAL_ROTOR_TOP =
+        BLOCKS.registerBlock("coaxial_rotor_top", CoaxialRotorTopBlock::new,
+            CyclicRotorBlock.defaultProperties().pushReaction(PushReaction.BLOCK));
+
+    /** 薄片只能由核心结算。 / Only the linked hub can drop an item. */
+    public static final DeferredBlock<BladePlateBlock> BLADE_BASE = BLOCKS.registerBlock("blade_base", BladePlateBlock::new,
+        Block.Properties.of().mapColor(MapColor.METAL).sound(SoundType.METAL)
+            .strength(3.5f).requiresCorrectToolForDrops().noOcclusion().pushReaction(PushReaction.BLOCK));
 
     /** 旋翼核心物品。/ the rotor hub item. */
     public static final DeferredItem<BlockItem> CYCLIC_ROTOR_ITEM =
         ITEMS.registerSimpleBlockItem("cyclic_rotor", CYCLIC_ROTOR);
 
+    /** 共轴旋翼物品。 / The two-block coaxial rotor item. */
+    public static final DeferredItem<BlockItem> COAXIAL_ROTOR_ITEM =
+        ITEMS.registerSimpleBlockItem("coaxial_rotor", COAXIAL_ROTOR);
+
     /** 旋翼核心方块实体。/ the rotor hub block entity. */
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<CyclicRotorBlockEntity>> CYCLIC_ROTOR_BE =
         BLOCK_ENTITIES.register("cyclic_rotor", () -> BlockEntityType.Builder
-            .of(CyclicRotorBlockEntity::new, CYCLIC_ROTOR.get()).build(null));
+            .of(CyclicRotorBlockEntity::new, CYCLIC_ROTOR.get(), COAXIAL_ROTOR.get()).build(null));
 
     /** 创造栏。/ the creative tab. */
     public static final DeferredHolder<CreativeModeTab, CreativeModeTab> MAIN_TAB =
         TABS.register("main", () -> CreativeModeTab.builder()
             .title(Component.translatable("itemGroup." + MOD_ID))
             .icon(() -> new ItemStack(CYCLIC_ROTOR_ITEM.get()))
-            .displayItems((params, output) -> output.accept(CYCLIC_ROTOR_ITEM.get()))
+            .displayItems((params, output) -> {
+                output.accept(CYCLIC_ROTOR_ITEM.get());
+                output.accept(COAXIAL_ROTOR_ITEM.get());
+            })
             .build());
 
     /**
@@ -84,6 +112,8 @@ public final class Aviation {
         BLOCK_ENTITIES.register(modEventBus);
         TABS.register(modEventBus);
         modEventBus.addListener(Aviation::registerPayloads);
+        modEventBus.addListener(FMLCommonSetupEvent.class, event ->
+            event.enqueueWork(CoaxialRotorBlock::registerMovementChecks));
 
         // ① 注册周期变距节点：schema（含滑块/二维面板）+ 求值行为。
         // ① Register the cyclic-pitch node: schema (sliders/pad included) + behavior.
@@ -104,7 +134,7 @@ public final class Aviation {
      *  @param event 注册事件 / the registration event */
     private static void registerPayloads(
             net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent event) {
-        event.registrar(MOD_ID).playToServer(
+        event.registrar("4").playToServer(
             io.github.y15173334444.csc_aviation.network.RotorActionPacket.TYPE,
             io.github.y15173334444.csc_aviation.network.RotorActionPacket.CODEC,
             io.github.y15173334444.csc_aviation.network.RotorActionPacket::handle);

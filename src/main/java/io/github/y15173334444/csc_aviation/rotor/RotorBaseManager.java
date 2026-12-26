@@ -1,450 +1,347 @@
 package io.github.y15173334444.csc_aviation.rotor;
 
-import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
-import dev.ryanhcode.sable.companion.math.JOMLConversion;
-import dev.ryanhcode.sable.companion.math.Pose3d;
+import dev.ryanhcode.sable.companion.SableCompanion;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
-import dev.ryanhcode.sable.sublevel.plot.ServerLevelPlot;
 import dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason;
 import io.github.y15173334444.csc_aviation.block.CyclicRotorBlockEntity;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.RegistryAccess;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.util.RandomSource;
-import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.ServerLevelAccessor;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.Mirror;
-import net.minecraft.world.level.block.Rotation;
-import net.minecraft.world.level.levelgen.structure.BoundingBox;
-import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.Level;
-import org.joml.Quaterniond;
-import org.joml.Vector3d;
-import org.joml.Vector3dc;
+import net.minecraft.world.level.block.Blocks;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /**
- * 旋翼核心的物理叶片底座管理器（②③④）。每个底座 = 一个独立 Sable 子级；姿态每物理子步
- * 由核心的运动学驱动（位置 = 轮毂 + 径向偏移，朝向 = 旋翼方位角 × 攻角），不参与自由体
- * 求解；攻击角逐底座独立下发。组装/收起按底座粒度写读结构 NBT（StructureTemplate 跨
- * plot 快照，块实体随放置在新位置重建——不会带上旧 plot 的绝对坐标）。
- *
- * <p>The hub's physical blade-base manager (②③④). Each base is an independent Sable
- * sub-level whose pose is driven kinematically every physics substep (position = hub +
- * radial offset, orientation = rotor azimuth × attack angle) rather than solved as a free
- * body; the attack angle is applied per base. Assemble/retract writes and reads structure
- * NBT per base (a cross-plot StructureTemplate snapshot — block entities are recreated at
- * their new positions, never carrying the old plot's absolute coordinates).</p>
+ * 每个底座独立持有一个子级或一份模板。批量操作先准备全部数据再移交所有权。
+ * <p>Each base owns one sub-level or one template. Prepare a whole batch before transferring ownership.</p>
  */
 public final class RotorBaseManager {
-
-    private static final org.slf4j.Logger LOGGER =
-        org.slf4j.LoggerFactory.getLogger("csc_aviation");
-
-    /** 底座数量上限（侧栏可调）。/ the base-count ceiling (sidebar-adjustable). */
+    private static final Logger LOGGER = LoggerFactory.getLogger("csc_aviation");
+    private static final String BINDING_KEY = "csc_aviation:blade_binding";
+    /** 侧栏底座上限。/ Maximum number of blade bases. */
     public static final int MAX_BASES = 8;
 
     private final CyclicRotorBlockEntity hub;
+    private final int layers;
     private final List<BladeBase> bases = new ArrayList<>();
-    private long poseProbe;
+    private final List<BladeBase> view = Collections.unmodifiableList(bases);
 
-    /**
-     * 构造。/ Constructor.
-     * @param hub 旋翼核心 / the rotor hub
-     * @param count 初始底座数 / the initial base count
-     */
     public RotorBaseManager(CyclicRotorBlockEntity hub, int count) {
+        this(hub, count, false);
+    }
+
+    public RotorBaseManager(CyclicRotorBlockEntity hub, int count, boolean coaxial) {
         this.hub = hub;
-        ensureCount(count);
+        this.layers = coaxial ? 2 : 1;
+        if (!ensureCount(count)) throw new IllegalArgumentException("Invalid blade count: " + count);
     }
 
-    /** 底座列表（只读视图，供侧栏/物理步使用）。/ the base list (a read-only view for the
-     *  sidebar and the physics step).
-     *  @return 底座列表 / the base list */
+    /** 先下后上，整机收起、存档和打印共用这一份列表。 / Lower then upper, shared by packing, saves and printing. */
     public List<BladeBase> bases() {
-        return java.util.Collections.unmodifiableList(bases);
+        return view;
     }
 
-    /** 底座数量。/ the base count.
-     *  @return 数量 / the count */
+    /** 每层配置数量，包含收起的底座。 / Mounts per disk, including retracted blades. */
     public int count() {
-        return bases.size();
+        return bases.size() / layers;
     }
 
-    /**
-     * 把底座数调整到 {@code wanted}：扩张补新底座；收缩只允许删「未组装且无结构」的底座
-     * （带结构的叶片不能删除——先收回/清空）。
-     * <p>Adjusts the base count to {@code wanted}: growth appends new bases; shrinking only
-     * removes bases that are neither assembled nor carrying a structure (a blade with a
-     * structure cannot be deleted — retract/clear it first).</p>
-     *
-     * @param wanted 目标数量 / the wanted count
-     * @return 是否按要求落地 / whether the count reached the target
-     */
+    public List<BladeBase> layer(int layer) {
+        if (layer < 0 || layer >= layers) throw new IndexOutOfBoundsException(layer);
+        return view.subList(layer * count(), (layer + 1) * count());
+    }
+
+    /** 缩量时先校验两层，再一起改动。 / Check every affected slot before resizing either disk. */
     public boolean ensureCount(int wanted) {
-        int target = Math.max(1, Math.min(MAX_BASES, wanted));
-        while (bases.size() < target) {
-            bases.add(new BladeBase(CyclicPitchMath.mountAzimuth(bases.size(), target)));
+        if (wanted < 1 || wanted > MAX_BASES) return false;
+        int old = count();
+        if (wanted == old) return true;
+        if (wanted < old) {
+            for (int layer = 0; layer < layers; layer++)
+                if (!layer(layer).subList(wanted, old).stream().allMatch(BladeBase::deletable)) return false;
         }
-        while (bases.size() > target) {
-            BladeBase last = bases.get(bases.size() - 1);
-            if (last.assembled || last.hasStructure()) break;
-            bases.remove(bases.size() - 1);
+        // 倒序操作，旧层起点保持有效。 / Work backwards so the old offsets stay valid.
+        for (int layer = layers - 1; layer >= 0; layer--) {
+            int start = layer * old;
+            if (wanted < old) bases.subList(start + wanted, start + old).clear();
+            else for (int i = old; i < wanted; i++) bases.add(start + i, new BladeBase(0, layer));
         }
-        // 数量变化后安装角重新等分。
-        // Re-space the mount angles after a count change.
-        int n = bases.size();
-        for (int i = 0; i < n; i++) bases.get(i).mountAngle = CyclicPitchMath.mountAzimuth(i, n);
-        return bases.size() == target;
-    }
-
-    /**
-     * 组装一个底座：放出独立 Sable 子级；有结构快照则还原，否则放预置叶片。
-     * <p>Assembles one base: allocates an independent Sable sub-level, restores a saved
-     * structure when present, otherwise places the prefab blade.</p>
-     *
-     * @param index 底座序位 / the base index
-     * @param level 服务端世界 / the server level
-     * @return 组装成功 / whether assembly succeeded
-     */
-    public boolean assemble(int index, ServerLevel level) {
-        if (index < 0 || index >= bases.size()) return false;
-        BladeBase base = bases.get(index);
-        if (base.assembled) return true;
-        SubLevelContainer container = SubLevelContainer.getContainer(level);
-        if (container == null) {
-            LOGGER.warn("[aviation] assemble {}: no sub-level container on {}", index, level);
-            return false;
-        }
-
-        Pose3d pose = new Pose3d();
-        pose.position().set(hubRootWorld(base));
-        LOGGER.info("[aviation] assemble {}: hub={} root={} radius={}",
-            index, hub.getBlockPos(), pose.position(), base.radius);
-        if (!(container.allocateNewSubLevel(pose) instanceof ServerSubLevel sub)) {
-            LOGGER.warn("[aviation] assemble {}: allocate returned a non-server sub-level", index);
-            return false;
-        }
-        ServerLevelPlot plot = sub.getPlot();
-        // 关键：先建中心区块。EmbeddedPlotLevelAccessor.setBlock 不会替目标区块生成，
-        // 区块缺席时方块静默丢失 → 空子级质量 0 → Sable 移除 + Rapier 空体 panic
-        // （实机 2026-12-07 复现）。
-        // Critical: create the centre chunk first. EmbeddedPlotLevelAccessor.setBlock never
-        // generates the target chunk; with the chunk absent the blocks are silently lost →
-        // a massless sub-level → Sable removal + the Rapier empty-body panic (measured
-        // 2026-12-07).
-        ensureChunk(plot, plot.getCenterChunk());
-
-        boolean placed = false;
-        if (base.hasStructure()) {
-            StructureTemplate template = new StructureTemplate();
-            template.load(level.holderLookup(Registries.BLOCK), base.structure);
-            if (template.getSize().getX() > 0 && template.getSize().getY() > 0
-                && template.getSize().getZ() > 0) {
-                BoundingBox box = template.getBoundingBox(BlockPos.ZERO, Rotation.NONE,
-                    BlockPos.ZERO, Mirror.NONE);
-                preCreateChunks(plot, box);
-                template.placeInWorld(plot.getEmbeddedLevelAccessor(), BlockPos.ZERO, BlockPos.ZERO,
-                    new StructurePlaceSettings(), RandomSource.create(), 3);
-                placed = true;
-            }
-        }
-        if (!placed) {
-            // 成品叶片（暂代）：一排占位方块，保证子级有质量不被自动回收。
-            // The prefab blade (stand-in): a row of placeholder blocks so the sub-level has
-            // mass and is not auto-collected.
-            BladeBase.placePrefab(plot.getEmbeddedLevelAccessor());
-        }
-        sub.updateLastPose();
-        // 空体守卫：不给物理管线送质量 0 的刚体（Sable 的浮力步会 panic）。
-        // Empty-body guard: never hand a zero-mass rigid body to the physics pipeline
-        // (Sable's buoyancy step panics).
-        if (sub.getMassTracker().isInvalid()) {
-            LOGGER.warn("[aviation] assemble {}: sub-level {} still has no mass; removing",
-                index, sub.getUniqueId());
-            container.removeSubLevel(sub, SubLevelRemovalReason.REMOVED);
-            return false;
-        }
-        LOGGER.info("[aviation] assemble {}: sub={} mass={}", index, sub.getUniqueId(),
-            sub.getMassTracker().getMass());
-        base.subLevelId = sub.getUniqueId();
-        base.assembled = true;
-        hub.setChanged();
-        return true;
-    }
-
-    /**
-     * 收起一个底座：把搭载结构快照进 NBT，然后移除子级。
-     * <p>Retracts one base: snapshots the carried structure into NBT, then removes the
-     * sub-level.</p>
-     *
-     * @param index 底座序位 / the base index
-     * @param level 服务端世界 / the server level
-     * @return 收起成功 / whether retraction succeeded
-     */
-    public boolean retract(int index, ServerLevel level) {
-        if (index < 0 || index >= bases.size()) return false;
-        BladeBase base = bases.get(index);
-        if (!base.assembled) return true;
-        ServerSubLevel sub = resolve(level, base);
-        if (sub != null) {
-            base.structure = capture(level, sub, base);
-            SubLevelContainer container = SubLevelContainer.getContainer(level);
-            if (container != null) container.removeSubLevel(sub, SubLevelRemovalReason.REMOVED);
-        }
-        base.subLevelId = null;
-        base.assembled = false;
-        hub.setChanged();
-        return true;
-    }
-
-    /** 全部组装。/ Assembles every base.
-     *  @param level 服务端世界 / the server level */
-    public void assembleAll(ServerLevel level) {
-        for (int i = 0; i < bases.size(); i++) assemble(i, level);
-    }
-
-    /** 全部收起。/ Retracts every base.
-     *  @param level 服务端世界 / the server level */
-    public void retractAll(ServerLevel level) {
-        for (int i = 0; i < bases.size(); i++) retract(i, level);
-    }
-
-    /**
-     * 每物理子步：推进旋翼角，逐底座下发运动学姿态（位置 + 方位角 × 攻角，速度清零）。
-     * <p>Per physics substep: advance the rotor angle and drive each base's kinematic pose
-     * (position + azimuth × attack angle, velocities zeroed).</p>
-     *
-     * @param level 服务端世界 / the server level
-     * @param dt 子步时长（秒）/ the substep duration (seconds)
-     */
-    public void tickPhysics(ServerLevel level, double dt) {
-        boolean any = false;
-        for (BladeBase base : bases) if (base.assembled) { any = true; break; }
-        if (!any) return;
-        hub.advanceRotor(dt);
-        if ((++poseProbe % 200) == 0) {
-            LOGGER.info("[aviation] pose tick: angle={} targetRpm={} base0={}",
-                hub.rotorAngleRadians(), hub.control().targetRpm(), hub.control().basePitchDeg());
-        }
-        for (BladeBase base : bases) {
-            if (!base.assembled) continue;
-            ServerSubLevel sub = resolve(level, base);
-            if (sub == null) {
-                base.assembled = false;
-                base.subLevelId = null;
-                continue;
-            }
-            applyPose(sub, base);
-        }
-    }
-
-    // ── 姿态 / pose ──
-
-    private void applyPose(ServerSubLevel sub, BladeBase base) {
-        RigidBodyHandle handle = RigidBodyHandle.of(sub);
-        if (handle == null || !handle.isValid()) return;
-        double psi = hub.rotorAngleRadians() + base.mountAngle;
-        float pitch = CyclicPitchMath.pitchDegrees(
-            hub.control().basePitchDeg(), hub.control().maxTiltDeg(),
-            hub.control().x(), hub.control().y(), psi);
-
-        Quaterniond orientation = hubFrame()
-            .mul(new Quaterniond().rotateY(-psi))
-            .mul(new Quaterniond().rotateX(Math.toRadians(pitch)));
-
-        Vector3d rootWorld = hubRootWorld(base);
-        Pose3d pose = sub.logicalPose();
-        // 质心以质量表为准：手工分配的子级 pose.rotationPoint 可能还是 0（未组装路径），
-        // 拿它当偏移会把底座扔到极远坐标（实测：Y 越界被 Sable 移除后 Rapier panic）。
-        // The mass table is the source of COM: a hand-allocated sub-level may still carry
-        // rotationPoint 0 (no assembly pass), and using it as the offset throws the base to
-        // an extreme coordinate (measured: extreme-Y removal, then the Rapier panic).
-        var mass = sub.getMassTracker();
-        if (mass.isInvalid()) return;
-        Vector3d rootPlot = new Vector3d(sub.getPlot().getCenterBlock().getX(),
-            sub.getPlot().getCenterBlock().getY(), sub.getPlot().getCenterBlock().getZ());
-        Vector3d delta = rootPlot.sub(new Vector3d(mass.getCenterOfMass()), new Vector3d());
-        delta.mul(pose.scale());
-        Vector3d worldPos = rootWorld.sub(orientation.transform(delta, new Vector3d()));
-
-        handle.teleport(worldPos, orientation);
-        // 运动学驱动：清掉上一子步攒下的速度，避免积分漂移。
-        // Kinematic drive: clear the velocities accumulated last substep to avoid
-        // integration drift.
-        Vector3dc lin = handle.getLinearVelocity();
-        Vector3dc ang = handle.getAngularVelocity();
-        handle.addLinearAndAngularVelocity(
-            new Vector3d(-lin.x(), -lin.y(), -lin.z()),
-            new Vector3d(-ang.x(), -ang.y(), -ang.z()));
-        sub.updateLastPose();
-    }
-
-    /** 核心所在子级的朝向（核心在普通世界 = 单位四元数）。/ The orientation of the
-     *  sub-level containing the hub (identity when the hub sits in the ordinary world). */
-    private Quaterniond hubFrame() {
-        Level level = hub.getLevel();
-        if (level == null) return new Quaterniond();
-        var containing = dev.ryanhcode.sable.companion.SableCompanion.INSTANCE
-            .getContaining(level, hub.getBlockPos());
-        if (containing == null) return new Quaterniond();
-        return new Quaterniond(containing.logicalPose().orientation());
-    }
-
-    /** 核心的世界中心（在子级里时经 Sable 投影出世界坐标）。/ The hub's world centre
-     *  (projected out of the sub-level when it sits inside one). */
-    private Vector3d hubWorldCenter() {
-        Level level = hub.getLevel();
-        Vector3d local = JOMLConversion.atCenterOf(hub.getBlockPos());
-        local.y += 0.6;
-        if (level == null) return local;
-        return dev.ryanhcode.sable.companion.SableCompanion.INSTANCE
-            .projectOutOfSubLevel(level, local, new Vector3d());
-    }
-
-    private Vector3d hubRootWorld(BladeBase base) {
-        double psi = hub.rotorAngleRadians() + base.mountAngle;
-        Vector3d radial = new Vector3d(Math.cos(psi) * base.radius, 0.0,
-            Math.sin(psi) * base.radius);
-        hubFrame().transform(radial);
-        return hubWorldCenter().add(radial);
-    }
-
-    private static ServerSubLevel resolve(ServerLevel level, BladeBase base) {
-        if (base.subLevelId == null) return null;
-        SubLevelContainer container = SubLevelContainer.getContainer(level);
-        if (container == null) return null;
-        if (container.getSubLevel(base.subLevelId) instanceof ServerSubLevel sub && !sub.isRemoved())
-            return sub;
-        return null;
-    }
-
-    // ── 结构快照 / structure snapshots ──
-
-    private static CompoundTag capture(ServerLevel level, ServerSubLevel sub, BladeBase base) {
-        var bounds = sub.getPlot().getBoundingBox();
-        int sx = bounds.maxX() - bounds.minX() + 1;
-        int sy = bounds.maxY() - bounds.minY() + 1;
-        int sz = bounds.maxZ() - bounds.minZ() + 1;
-        if (sx <= 0 || sy <= 0 || sz <= 0) return new CompoundTag();
-        if (sx > BladeBase.MAX_STRUCTURE_AXIS || sy > BladeBase.MAX_STRUCTURE_AXIS
-            || sz > BladeBase.MAX_STRUCTURE_AXIS) {
-            // 超限结构不落快照（宁拒绝不截断）；返回空 = 无结构。
-            // Oversized structures are refused rather than truncated; empty = no
-            // structure.
-            return new CompoundTag();
-        }
-        countRequired(level, bounds, base);
-
-        StructureTemplate template = new StructureTemplate();
-        template.fillFromWorld(level, new net.minecraft.core.BlockPos(bounds.minX(), bounds.minY(), bounds.minZ()),
-            new net.minecraft.core.Vec3i(sx, sy, sz), true, Blocks.AIR);
-        return template.save(new CompoundTag());
-    }
-
-    /** 建区块（幂等：已存在的跳过；newEmptyChunk 对重复创建会抛异常）。
-     *  Creates a chunk (idempotent: existing ones are skipped; newEmptyChunk throws on a
-     *  duplicate).
-     *  @param plot 绘图 / the plot
-     *  @param global 全局区块坐标 / the global chunk position */
-    private static void ensureChunk(ServerLevelPlot plot, ChunkPos global) {
-        if (plot.getChunkHolder(plot.toLocal(global)) == null) plot.newEmptyChunk(global);
-    }
-
-    private static void preCreateChunks(ServerLevelPlot plot, BoundingBox box) {
-        ChunkPos center = plot.getCenterChunk();
-        for (int cx = box.minX() >> 4; cx <= box.maxX() >> 4; cx++)
-            for (int cz = box.minZ() >> 4; cz <= box.maxZ() >> 4; cz++)
-                ensureChunk(plot, new ChunkPos(center.x + cx, center.z + cz));
-    }
-
-    /**
-     * 删除一个底座（仅未组装且无结构——带结构的叶片不能删除，先收回/清空）。
-     * <p>Deletes one base (only while retracted and structure-free — a blade with a
-     * structure cannot be deleted; retract/clear it first).</p>
-     *
-     * @param index 底座序位 / the base index
-     * @return 删除成功 / whether deletion succeeded
-     */
-    public boolean deleteBase(int index) {
-        if (index < 0 || index >= bases.size()) return false;
-        BladeBase base = bases.get(index);
-        if (base.assembled || base.hasStructure()) return false;
-        bases.remove(index);
         respace();
-        hub.setChanged();
         return true;
     }
 
-    /**
-     * 调整一个底座的位置：半径 + 安装方位角（绝对角度，弧度）。
-     * <p>Adjusts one base's position: radius + mount azimuth (absolute, radians).</p>
-     *
-     * @param index 底座序位 / the base index
-     * @param radius 半径（方块，1..8）/ the radius (1..8 blocks)
-     * @param mountAngle 安装方位角（弧度）/ the mount azimuth (radians)
-     */
-    public void moveBase(int index, double radius, double mountAngle) {
-        if (index < 0 || index >= bases.size()) return;
-        BladeBase base = bases.get(index);
-        base.radius = Math.max(1.0, Math.min(8.0, radius));
-        base.mountAngle = mountAngle;
-        hub.setChanged();
+    public boolean canDelete(int index) {
+        if (!validIndex(index) || count() <= 1) return false;
+        int slot = index % count();
+        for (int i = slot; i < bases.size(); i += count())
+            if (!bases.get(i).deletable()) return false;
+        return true;
+    }
+
+    /** 共轴删除同号的一对空底座。 / Delete an empty matched pair on a coaxial hub. */
+    public boolean deleteBase(int index) {
+        if (!canDelete(index)) return false;
+        int old = count();
+        for (int layer = layers - 1; layer >= 0; layer--) bases.remove(layer * old + index % old);
+        respace();
+        if (hub != null) hub.setChanged();
+        return true;
+    }
+
+    /** 调整安装方位角（弧度）。/ Set the mount azimuth in radians. */
+    public boolean setMountAngle(int index, double mountAngle) {
+        if (!validIndex(index) || !Double.isFinite(mountAngle)) return false;
+        bases.get(index).mountAngle = CyclicPitchMath.normalizeRadians(mountAngle);
+        if (hub != null) hub.setChanged();
+        return true;
+    }
+
+    private boolean validIndex(int index) {
+        return index >= 0 && index < bases.size();
     }
 
     private void respace() {
-        int n = bases.size();
-        for (int i = 0; i < n; i++) bases.get(i).mountAngle = CyclicPitchMath.mountAzimuth(i, n);
+        for (int layer = 0; layer < layers; layer++)
+            for (int i = 0; i < count(); i++)
+                bases.get(layer * count() + i).mountAngle =
+                    CyclicPitchMath.mountAzimuth(i, count()) + layer * Math.PI / count();
     }
 
-    /** 重新统计每个已组装底座的结构消耗（打印需求；玩家在底座上加/拆方块后需刷新）。
-     *  Recounts every assembled base's structure consumables (printing requirements;
-     *  refresh after players add/remove blocks on a base).
-     *  @return 是否有刷新 / whether anything was refreshed */
-    public boolean refreshRequirements() {
-        if (!(hub.getLevel() instanceof ServerLevel level)) return false;
-        boolean any = false;
+    /** 从核心服务端 tick 调用，绝不在物理子步、卸载依赖查询或预览世界中写方块。
+     *  Run from the server hub tick, never a physics substep, dependency lookup or preview. */
+    public void migrateLoadedBlades(ServerLevel level) {
+        if (level == null || hub.getLevel() != level || hub.isRemoved() || !level.getServer().isSameThread()) return;
         for (BladeBase base : bases) {
-            if (!base.assembled) continue;
-            ServerSubLevel sub = resolve(level, base);
+            if (!base.needsPlateMigration || base.binding == null) continue;
+            ServerSubLevel sub = resolveLoaded(level, base);
             if (sub == null) continue;
-            countRequired(level, sub.getPlot().getBoundingBox(), base);
-            any = true;
+            var migration = BladeSnapshot.migrateLivePlate(level, sub.getPlot());
+            if (migration == BladeSnapshot.Migration.RETRY) continue;
+            base.needsPlateMigration = false;
+            if (migration == BladeSnapshot.Migration.REBUILD && retract(level, List.of(base))) {
+                // 放置失败时仍由核心保管完整快照。 / A failed restore leaves the snapshot in the hub.
+                assemble(level, List.of(base));
+                hub.layoutChanged();
+            }
         }
-        return any;
     }
 
-    private static void countRequired(ServerLevel level, dev.ryanhcode.sable.companion.math.BoundingBox3ic bounds,
-                                      BladeBase base) {
-        java.util.Map<net.minecraft.world.item.Item, Integer> counts = new java.util.HashMap<>();
-        for (int x = bounds.minX(); x <= bounds.maxX(); x++)
-            for (int y = bounds.minY(); y <= bounds.maxY(); y++)
-                for (int z = bounds.minZ(); z <= bounds.maxZ(); z++) {
-                    var state = level.getBlockState(new net.minecraft.core.BlockPos(x, y, z));
-                    var item = state.getBlock().asItem();
-                    if (item == net.minecraft.world.item.Items.AIR) continue;
-                    counts.merge(item, 1, Integer::sum);
+    /** 组装指定底座。/ Assemble one base. */
+    public boolean assemble(int index, ServerLevel level) {
+        return validIndex(index) && assemble(level, List.of(bases.get(index)));
+    }
+
+    /** 只操作指定桨盘。 / Only operate on the requested disk. */
+    public boolean assembleLayer(int layer, ServerLevel level) {
+        return layer >= 0 && layer < layers && assemble(level, layer(layer));
+    }
+
+    public boolean retractLayer(int layer, ServerLevel level) {
+        return layer >= 0 && layer < layers && retract(level, layer(layer));
+    }
+
+    /** 组装全部底座。/ Assemble all bases. */
+    public boolean assembleAll(ServerLevel level) {
+        return assemble(level, bases);
+    }
+
+    private record Mount(BladeBase base, ServerSubLevel sub, UUID binding) {}
+
+    private boolean assemble(ServerLevel level, List<BladeBase> selected) {
+        if (level == null || hub.getLevel() != level || hub.isRemoved() || !hub.intact()) return false;
+        SubLevelContainer container = SubLevelContainer.getContainer(level);
+        if (container == null) return false;
+        List<Mount> pending = new ArrayList<>();
+        boolean committed = false;
+        try {
+            for (BladeBase base : selected) {
+                if (base.assembled) {
+                    if (resolve(level, base) == null) return false;
+                    continue;
                 }
-        base.required.clear();
-        base.required.addAll(counts.entrySet().stream()
-            .map(e -> new net.minecraft.world.item.ItemStack(e.getKey(), e.getValue()))
-            .toList());
+                if (base.subLevelId != null) return false;
+                var pose = RotorPhysics.initialPose(hub, base);
+                if (!pose.position().isFinite() || !pose.orientation().isFinite()) return false;
+                if (!(container.allocateNewSubLevel(pose) instanceof ServerSubLevel sub)) return false;
+                UUID binding = UUID.randomUUID();
+                pending.add(new Mount(base, sub, binding));
+                CompoundTag data = sub.getUserDataTag();
+                if (data == null) data = new CompoundTag();
+                data.putUUID(BINDING_KEY, binding);
+                sub.setUserDataTag(data);
+
+                if (!BladeSnapshot.restore(level, sub.getPlot(), base)) return false;
+                sub.getPlot().updateBoundingBox();
+                var mass = sub.getMassTracker();
+                if (mass.isInvalid() || !Double.isFinite(mass.getMass()) || mass.getCenterOfMass() == null
+                    || !mass.getCenterOfMass().isFinite() || !RotorPhysics.place(hub, base, sub)) return false;
+                sub.updateLastPose();
+                sub.updateBoundingBox();
+            }
+            for (Mount mount : pending) {
+                BladeBase base = mount.base();
+                base.subLevelId = mount.sub().getUniqueId();
+                base.binding = mount.binding();
+                base.renderRoot = mount.sub().getPlot().getCenterBlock();
+                base.assembled = true;
+                base.structure = null;
+                base.offset = BlockPos.ZERO;
+            }
+            committed = true;
+            if (!pending.isEmpty()) {
+                // 同刻放置并组装时，方块实体的 onLoad 可能晚于第一个物理子步。
+                // Assembly can precede onLoad. Include the new hub in the very first physics step.
+                RotorPhysics.register(hub);
+                hub.setChanged();
+            }
+            return true;
+        } catch (RuntimeException failure) {
+            LOGGER.warn("Failed to assemble rotor at {}", hub.getBlockPos(), failure);
+            return false;
+        } finally {
+            // 失败仅撤销本次新建的子级，原模板与已组装的其他叶片均不变。
+            // Roll back only newly allocated plots. Original templates and existing blades are untouched.
+            if (!committed) for (Mount mount : pending) {
+                ServerSubLevel sub = mount.sub();
+                if (container.getSubLevel(sub.getUniqueId()) == sub)
+                    container.removeSubLevel(sub, SubLevelRemovalReason.REMOVED);
+            }
+        }
     }
 
-    // ── NBT ──
+    /** 收起指定底座。/ Retract one base. */
+    public boolean retract(int index, ServerLevel level) {
+        return validIndex(index) && retract(level, List.of(bases.get(index)));
+    }
 
-    /** 写底座表 NBT。/ Writes the base table.
-     *  @param tag 目标标签 / the destination tag */
+    /** 收起全部底座。/ Retract all bases. */
+    public boolean retractAll(ServerLevel level) {
+        return retract(level, bases);
+    }
+
+    private record Retraction(BladeBase base, ServerSubLevel sub, BladeSnapshot snapshot) {}
+
+    private boolean retract(ServerLevel level, List<BladeBase> selected) {
+        if (level == null || hub.getLevel() != level) return false;
+        List<Retraction> pending = new ArrayList<>();
+        try {
+            for (BladeBase base : selected) {
+                if (!base.assembled) continue;
+                ServerSubLevel sub = resolve(level, base);
+                if (sub == null) return false;
+                BladeSnapshot snapshot = BladeSnapshot.capture(level, sub, base.binding == null);
+                if (snapshot == null) return false;
+                pending.add(new Retraction(base, sub, snapshot));
+            }
+        } catch (ReflectiveOperationException | RuntimeException failure) {
+            LOGGER.warn("Failed to capture rotor at {}", hub.getBlockPos(), failure);
+            return false;
+        }
+        if (pending.isEmpty()) return true;
+        SubLevelContainer container = SubLevelContainer.getContainer(level);
+        if (container == null) return false;
+        for (Retraction retraction : pending) {
+            if (resolve(level, retraction.base()) != retraction.sub()) return false;
+        }
+        for (Retraction retraction : pending) {
+            BladeBase base = retraction.base();
+            ServerSubLevel sub = retraction.sub();
+            // removeSubLevel 同步通知观察者，先解绑以保住刚写好的快照。
+            // Removal observers run synchronously. Unbind before publishing the snapshot.
+            UUID binding = base.binding;
+            base.unbind();
+            base.structure = retraction.snapshot().template();
+            base.offset = retraction.snapshot().offset();
+            try {
+                container.removeSubLevel(sub, SubLevelRemovalReason.REMOVED);
+            } catch (RuntimeException failure) {
+                // 仍在容器中的活子级拥有数据，绝不同时留下可再次放置的模板。
+                // A surviving live plot owns its contents. Do not leave a second restorable copy.
+                if (container.getSubLevel(sub.getUniqueId()) == sub && !sub.isRemoved()) {
+                    base.assembled = true;
+                    base.subLevelId = sub.getUniqueId();
+                    base.binding = binding;
+                    base.structure = null;
+                    base.offset = BlockPos.ZERO;
+                }
+                hub.setChanged();
+                LOGGER.warn("Failed to remove blade {}", sub.getUniqueId(), failure);
+                return false;
+            }
+        }
+        hub.setChanged();
+        return true;
+    }
+
+    /**
+     * 仅查已加载映射与配对标记，用于卸载依赖。旧存档还须在操作前核实底座。
+     * <p>Lookup for loading dependencies only. No block or chunk access, even for legacy saves.</p>
+     */
+    public static ServerSubLevel resolveLoaded(ServerLevel level, BladeBase base) {
+        return resolveBinding(level, base, false);
+    }
+
+    /** 可单独清理的旧梁残块。配对根即便暂时找不到核心也不能拆散。
+     *  A missing hub alone never makes a paired root safe to discard. */
+    public static boolean isLoosePlate(ServerLevel level, BlockPos pos) {
+        var sub = SableCompanion.INSTANCE.getContaining(level, pos);
+        if (!(sub instanceof ServerSubLevel blade) || !pos.equals(blade.getPlot().getCenterBlock())) return true;
+        var data = blade.getUserDataTag();
+        return data == null || !data.contains(BINDING_KEY);
+    }
+
+    // 最后一块被写成空气时，Sable 先标为移除再调用方块的 onRemove，仅该回调可查待移除的映射。
+    // When the last block becomes air, Sable marks its plot before onRemove. Only that hook may inspect it.
+    static ServerSubLevel resolveBinding(ServerLevel level, BladeBase base, boolean removingPlate) {
+        if (!base.assembled || base.subLevelId == null || level == null) return null;
+        SubLevelContainer container = SubLevelContainer.getContainer(level);
+        if (container == null || !(container.getSubLevel(base.subLevelId) instanceof ServerSubLevel sub)
+            || !removingPlate && sub.isRemoved()) return null;
+        CompoundTag data = sub.getUserDataTag();
+        if (base.binding != null)
+            return data != null && data.hasUUID(BINDING_KEY) && base.binding.equals(data.getUUID(BINDING_KEY))
+                ? sub : null;
+
+        return data == null || !data.contains(BINDING_KEY) ? sub : null;
+    }
+
+    /** 物理与收起操作额外核实旧版白混凝土底座。/ Verify unpaired legacy spars before driving or removing. */
+    public static ServerSubLevel resolve(ServerLevel level, BladeBase base) {
+        ServerSubLevel sub = resolveLoaded(level, base);
+        if (sub == null || base.binding != null) return sub;
+        var plot = sub.getPlot();
+        var chunk = plot.getChunk(plot.toLocal(plot.getCenterChunk()));
+        if (chunk == null) return null;
+        BlockPos root = plot.getCenterBlock();
+        for (int x = 0; x < BladeBase.LEGACY_LENGTH; x++) {
+            if (!chunk.getBlockState(root.offset(x, 0, 0)).is(Blocks.WHITE_CONCRETE)) return null;
+        }
+        return sub;
+    }
+
+    /** 只接收 Sable 的永久移除通知。/ Called only for confirmed permanent removals. */
+    public boolean onDestroyed(UUID id) {
+        if (id == null) return false;
+        for (BladeBase base : bases) {
+            if (!id.equals(base.subLevelId)) continue;
+            base.unbind();
+            hub.setChanged();
+            return true;
+        }
+        return false;
+    }
+
+    /** 完整世界存档。/ Save world data. */
     public void save(CompoundTag tag) {
         ListTag list = new ListTag();
         for (BladeBase base : bases) {
@@ -455,48 +352,65 @@ public final class RotorBaseManager {
         tag.put("Bases", list);
     }
 
-    /** 读底座表 NBT（保存时的布局优先；缺省按当前数量重建）。/ Reads the base table
-     *  (the saved layout wins; otherwise rebuilds from the current count).
-     *  @param tag 源标签 / the source tag */
+    /** 恢复存档，重复 UUID 仅首个底座可保留。/ Retain only the first reference to each UUID. */
     public void load(CompoundTag tag) {
+        bases.forEach(BladeBase::releaseContacts);
         bases.clear();
-        if (tag.contains("Bases", Tag.TAG_LIST)) {
-            ListTag list = tag.getList("Bases", Tag.TAG_COMPOUND);
-            for (int i = 0; i < list.size(); i++) bases.add(BladeBase.load(list.getCompound(i)));
+        ListTag list = tag.getList("Bases", Tag.TAG_COMPOUND);
+        Set<UUID> seen = new HashSet<>();
+        int slots = Math.min(MAX_BASES, (list.size() + layers - 1) / layers);
+        for (int i = 0; i < slots * layers; i++) {
+            BladeBase base = BladeBase.load(list.getCompound(i), i / slots);
+            if (base.subLevelId != null && !seen.add(base.subLevelId)) base.unbind();
+            bases.add(base);
         }
         if (bases.isEmpty()) ensureCount(4);
     }
 
-    /** 客户端同步（只发元数据，不发结构快照）。/ Client sync (metadata only, never the
-     *  structure snapshots).
-     *  @param tag 目标标签 / the destination tag */
+    /** 用最新安装角和已核价模板生成蓝图。/ Combine current mount angles with the priced templates. */
+    public boolean copyPrintableLayout(CompoundTag tag, CompoundTag printable) {
+        ListTag list = printable.getList("Bases", Tag.TAG_COMPOUND);
+        if (list.size() != bases.size()) return false;
+        for (int i = 0; i < bases.size(); i++) {
+            if (bases.get(i).assembled || bases.get(i).hasStructure() != list.getCompound(i).contains("Structure"))
+                return false;
+        }
+        ListTag copy = new ListTag();
+        for (int i = 0; i < bases.size(); i++) {
+            CompoundTag one = new CompoundTag();
+            bases.get(i).writeLayout(one);
+            CompoundTag source = list.getCompound(i);
+            if (source.contains("Structure")) one.put("Structure", source.get("Structure").copy());
+            if (source.contains("Offset")) one.put("Offset", source.get("Offset").copy());
+            copy.add(one);
+        }
+        tag.put("Bases", copy);
+        return true;
+    }
+
+    /** 只发渲染定位，子级的实时姿态由 Sable 插值。 / Send only the anchor. Sable interpolates the blade. */
     public void writeClient(CompoundTag tag) {
         ListTag list = new ListTag();
         for (BladeBase base : bases) {
             CompoundTag one = new CompoundTag();
-            one.putBoolean("Assembled", base.assembled);
+            base.writeLayout(one);
             one.putBoolean("HasStructure", base.hasStructure());
-            one.putDouble("Radius", base.radius);
-            one.putDouble("Mount", base.mountAngle);
+            if (base.assembled && hub != null && hub.getLevel() instanceof ServerLevel server) {
+                var blade = resolveLoaded(server, base);
+                if (blade != null) one.putLong("RenderRoot", blade.getPlot().getCenterBlock().asLong());
+            }
             list.add(one);
         }
         tag.put("Bases", list);
     }
 
-    /** 客户端读元数据（结构快照不外发）。/ Reads the client metadata (snapshots stay
-     *  server-side).
-     *  @param tag 源标签 / the source tag */
+    /** 从服务端标记更新侧栏，不推断结构内容。/ Read sidebar flags without inferring contents. */
     public void loadClient(CompoundTag tag) {
-        if (!tag.contains("Bases", Tag.TAG_LIST)) return;
         ListTag list = tag.getList("Bases", Tag.TAG_COMPOUND);
-        while (bases.size() < list.size()) bases.add(new BladeBase(0));
-        while (bases.size() > list.size()) bases.remove(bases.size() - 1);
-        for (int i = 0; i < list.size(); i++) {
-            CompoundTag one = list.getCompound(i);
-            BladeBase base = bases.get(i);
-            base.assembled = one.getBoolean("Assembled");
-            base.radius = one.getDouble("Radius");
-            base.mountAngle = one.getDouble("Mount");
-        }
+        if (list.isEmpty() || list.size() > layers * MAX_BASES || list.size() % layers != 0) return;
+        int slots = list.size() / layers;
+        bases.clear();
+        for (int i = 0; i < list.size(); i++)
+            bases.add(BladeBase.readLayout(list.getCompound(i), true, i / slots));
     }
 }

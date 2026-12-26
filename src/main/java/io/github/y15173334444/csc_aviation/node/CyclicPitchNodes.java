@@ -1,5 +1,6 @@
 package io.github.y15173334444.csc_aviation.node;
 
+import io.github.y15173334444.csc_aviation.Aviation;
 import io.github.y15173334444.csc_aviation.block.CyclicRotorBlockEntity;
 import io.github.y15173334444.csc_aviation.rotor.RotorControl;
 import io.github.y15173334444.create_schematic_compute.api.CustomNodeBehavior;
@@ -12,6 +13,7 @@ import io.github.y15173334444.create_schematic_compute.api.CustomWidget;
 import io.github.y15173334444.create_schematic_compute.api.HostAdmission;
 import io.github.y15173334444.create_schematic_compute.api.HostCategory;
 import io.github.y15173334444.create_schematic_compute.api.HostGraphType;
+import io.github.y15173334444.create_schematic_compute.api.NodeBodySpec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 
@@ -19,7 +21,7 @@ import java.util.List;
 
 /**
  * 自定义节点「周期变距」（{@code csc_aviation:cyclic_pitch}）：四部分合一——
- * A 周期变距俯仰（x/y/s）、B 基础攻角（a）、C RPM/油门双输入（rpm/throttle/mode）、
+ * A 周期变距俯仰（x/y/s）、B 基础攻角（a）、C RPM/油门双输入（drive + rpmMode）、
  * D 旋转方向（reverse）。每个控件绑定对应输入引脚；引脚有连线时服务端读引脚、控件
  * 在客户端转只读反馈（未接入 = 手动可调，接入 = 只读反馈）。
  *
@@ -29,7 +31,7 @@ import java.util.List;
  *
  * <p>The custom node "cyclic pitch" ({@code csc_aviation:cyclic_pitch}): four parts in
  * one — A cyclic pitch (x/y/s), B collective (a), C the dual RPM/throttle input
- * (rpm/throttle/mode), D the rotation direction (reverse). Every control binds its input
+ * (drive + rpmMode), D the rotation direction (reverse). Every control binds its input
  * pin; once the pin is connected the server reads the pin and the client widget turns
  * read-only feedback (unconnected = manual, connected = read-only). Evaluation is
  * server-main-thread and same-tick both ways: resolve the target hub (blank {@code pos} =
@@ -67,30 +69,35 @@ public final class CyclicPitchNodes {
     public static final int PIN_S = 2;
     public static final int PIN_A = 3;
     public static final int PIN_DRIVE = 4;
+    public static final int PIN_YAW_RPM = 5;
+    public static final int PIN_YAW_PITCH = 6;
 
     private CyclicPitchNodes() {}
 
-    /** 节点 schema：6 入（x/y/s/a/rpm/throttle）、2 出（rpm/pitch）、8 参数
-     *  （6 个手控值 + 模式 + 反向）、1 个二维面板 + 5 个组件。
-     *  The schema: 6 inputs (x/y/s/a/rpm/throttle), 2 outputs (rpm/pitch), 8 params
-     *  (6 manual values + mode + reverse), one 2-D pad and five widgets.
+    /** 在原有引脚及参数之后追加共轴差动。旧图的目标坐标和手动值保持原序号。
+     *  Append coaxial yaw inputs and parameters without shifting old addresses or manual values.
      *  @return schema / the schema */
     public static CustomNodeType schema() {
         return new CustomNodeType(NODE_ID, "周期变距 / Cyclic Pitch",
-            List.of("x", "y", "s", "a", "drive"),
+            List.of("x", "y", "s", "a", "drive", "yawRpm", "yawPitch"),
             List.of("rpm", "pitch"),
             List.of(
                 number("x", false),
                 number("y", false),
-                number("s", false),
+                cyclicAmplitude(),
                 number("a", false),
                 number("rpm", false),
                 number("throttle", false),
                 new CustomNodeType.CustomParam("rpmMode",
                     CustomNodeType.CustomParam.ParamKind.BOOL),
                 new CustomNodeType.CustomParam("reverse",
-                    CustomNodeType.CustomParam.ParamKind.BOOL)),
-            new CustomNodeUi(CustomNodeUi.NONE.body(),
+                    CustomNodeType.CustomParam.ParamKind.BOOL),
+                new CustomNodeType.CustomParam("pos", CustomNodeType.CustomParam.ParamKind.TEXT),
+                number("yawRpm", false),
+                number("yawPitch", false)),
+            // 为滚动条留出 10 像素后，滑轨跨度为 72 像素，零位和四分之一油门都能落在整数坐标。
+            // A 180-pixel node with scrollbar gives a 72-pixel track with exact neutral and quarter-throttle positions.
+            new CustomNodeUi(new NodeBodySpec(40, 0),
                 List.of(
                     CustomWidget.slider("s", 0f, 90f, 1f, PIN_S),
                     CustomWidget.slider("a", -90f, 90f, 1f, PIN_A),
@@ -100,7 +107,9 @@ public final class CyclicPitchNodes {
                     // while connected both rows show the wire value read-only (the inactive
                     // one is a reference).
                     CustomWidget.slider("rpm", -512f, 512f, 1f, PIN_DRIVE),
-                    CustomWidget.slider("throttle", -1f, 1f, 0.01f, PIN_DRIVE)),
+                    CustomWidget.slider("throttle", -1f, 1f, 0.01f, PIN_DRIVE),
+                    CustomWidget.slider("yawRpm", -1f, 1f, 0.01f, PIN_YAW_RPM),
+                    CustomWidget.slider("yawPitch", -1f, 1f, 0.01f, PIN_YAW_PITCH)),
                 List.of(new CustomPad("x", "y", PIN_X, PIN_Y))));
     }
 
@@ -109,19 +118,36 @@ public final class CyclicPitchNodes {
             CustomNodeType.CustomParam.ParamKind.NUMBER, fieldRow);
     }
 
+    // 只在新建时初始化。旧版 CSC 的数值参数初始值固定为零，不能在求值时覆盖用户的零。
+    // Seed new nodes only. Older CSC builds start at zero, which is also a valid user setting.
+    private static CustomNodeType.CustomParam cyclicAmplitude() {
+        try {
+            return new CustomNodeType.CustomParam("s", CustomNodeType.CustomParam.ParamKind.NUMBER, false, 10f);
+        } catch (NoSuchMethodError olderHost) {
+            return number("s", false);
+        }
+    }
+
     /** 求值行为。/ the evaluation behavior.
      *  @return behavior / the behavior */
     public static CustomNodeBehavior behavior() {
         return ctx -> {
             ServerLevel level = ctx.level();
             BlockPos target = NodeInputs.resolveTarget(ctx.textParam("pos"), ctx.hostPos());
-            if (level == null || target == null) return CustomNodeResult.done(0f, 0f);
-            if (!(level.getBlockEntity(target) instanceof CyclicRotorBlockEntity hub)) {
-                if (ctx.tick() % 100 == 0)
-                    org.slf4j.LoggerFactory.getLogger("csc_aviation").warn(
-                        "[aviation] node target {} is not a rotor hub (host {})", target, ctx.hostPos());
+            // 只允许同一坐标系下的已加载目标，禁止节点帮远处区块加载。
+            // Only loaded targets in the same coordinate frame, without forcing chunks.
+            BlockPos from = ctx.hostPos();
+            if (level == null || from == null || target == null || from.distSqr(target) > 64 * 64
+                || level.isOutsideBuildHeight(target) || !level.hasChunkAt(target))
                 return CustomNodeResult.done(0f, 0f);
+            var sable = dev.ryanhcode.sable.companion.SableCompanion.INSTANCE;
+            if (level.getBlockState(target).is(Aviation.COAXIAL_ROTOR_TOP.get())) {
+                target = target.below();
+                if (!level.getBlockState(target).is(Aviation.COAXIAL_ROTOR.get())) return CustomNodeResult.done(0f, 0f);
             }
+            if (sable.getContaining(level, from) != sable.getContaining(level, target)
+                || !(level.getBlockEntity(target) instanceof CyclicRotorBlockEntity hub))
+                return CustomNodeResult.done(0f, 0f);
 
             boolean rpmMode = ctx.boolParam("rpmMode");
             float drive = value(ctx, PIN_DRIVE, rpmMode ? "rpm" : "throttle");
@@ -133,9 +159,11 @@ public final class CyclicPitchNodes {
                 rpmMode ? drive : 0f,
                 rpmMode ? 0f : drive,
                 rpmMode ? RotorControl.Mode.RPM : RotorControl.Mode.THROTTLE,
-                ctx.boolParam("reverse"));
-            hub.applyControl(control);
-            return CustomNodeResult.done(hub.targetRpm(), hub.representativePitch());
+                ctx.boolParam("reverse"),
+                hub.isCoaxial() ? value(ctx, PIN_YAW_RPM, "yawRpm") : 0,
+                hub.isCoaxial() ? value(ctx, PIN_YAW_PITCH, "yawPitch") : 0);
+            if (!hub.applyControl(control, from)) return CustomNodeResult.done(0f, 0f);
+            return CustomNodeResult.done(hub.actualRpm(), hub.representativePitch());
         };
     }
 
@@ -149,7 +177,7 @@ public final class CyclicPitchNodes {
     private static float value(CustomNodeContext ctx, int pin, String key) {
         if (pin >= 0 && ctx.inputConnected(pin)) {
             float[] inputs = ctx.inputs();
-            if (pin < inputs.length) return inputs[pin];
+            return inputs != null && pin < inputs.length ? inputs[pin] : 0f;
         }
         return ctx.numberParam(key);
     }

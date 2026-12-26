@@ -4,6 +4,8 @@ import io.github.y15173334444.create_schematic_compute.api.CustomNodeType;
 import io.github.y15173334444.create_schematic_compute.api.CustomWidget;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Method;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -21,12 +23,60 @@ class CyclicPitchNodesTest {
     void schemaDeclaresTheFourParts() {
         CustomNodeType spec = CyclicPitchNodes.schema();
         assertEquals(CyclicPitchNodes.NODE_ID, spec.id());
-        assertEquals(5, spec.inputs());
+        assertEquals(7, spec.inputs());
         assertEquals(2, spec.outputs());
         assertEquals(1, spec.ui().padCount());
-        assertEquals(4, spec.ui().widgetCount());
-        assertEquals(8, spec.paramCount());
+        assertEquals(6, spec.ui().widgetCount());
+        assertEquals(11, spec.paramCount());
+        assertEquals("pos", spec.params().get(8).key());
+        assertEquals("yawRpm", spec.params().get(9).key());
+        assertEquals("yawPitch", spec.params().get(10).key());
         assertNotNull(CyclicPitchNodes.behavior());
+    }
+
+    @Test
+    void onlyCyclicAmplitudeHasANonZeroDefault() {
+        var spec = CyclicPitchNodes.schema();
+        assertEquals("s", spec.params().get(2).key());
+        for (var param : spec.params())
+            assertEquals(param.key().equals("s") ? 10f : 0f, param.defaultNumber(), param.key());
+    }
+
+    @Test
+    void sliderKnobsRoundTripNeutralAndFlightSettings() throws ReflectiveOperationException {
+        var spec = CyclicPitchNodes.schema();
+        int width = 140 + spec.ui().body().extraWidth();
+        assertEquals(180, width);
+        int right = (int) geometry("contentRight", CustomNodeType.class, int.class).invoke(null, spec, width);
+        int row = (int) geometry("rowWidth", int.class).invoke(null, right);
+        int leftX = (int) geometry("sliderTrackX0", int.class, int.class).invoke(null, 4, row);
+        int rightX = (int) geometry("sliderTrackX1", int.class, int.class).invoke(null, 4, row);
+        assertEquals(72, rightX - leftX);
+        var knob = geometry("sliderKnobX", CustomWidget.class, float.class, int.class, int.class);
+        var click = geometry("sliderValueAt", CustomWidget.class, int.class, int.class, int.class);
+        for (var slider : spec.ui().widgets()) {
+            float preset = switch (slider.paramKey()) {
+                case "s" -> 10f;
+                case "a" -> 5f;
+                case "throttle", "yawRpm" -> 0.25f;
+                case "yawPitch" -> -0.5f;
+                case "rpm" -> 128f;
+                default -> throw new AssertionError(slider.paramKey());
+            };
+            for (float target : new float[] { 0f, preset }) {
+                int x = (int) knob.invoke(null, slider, target, leftX, rightX);
+                assertEquals(target, (float) click.invoke(null, slider, x, leftX, rightX), slider.paramKey());
+            }
+        }
+    }
+
+    // 仅测试时访问主模组的包内几何，绘制、点击与拖动使用同一套坐标。
+    // Test the host's package-private geometry directly so the test shares the renderer and input math.
+    private static Method geometry(String name, Class<?>... parameters) throws ReflectiveOperationException {
+        Class<?> type = Class.forName("io.github.y15173334444.create_schematic_compute.client.editor.EditWidgetGeometry");
+        Method method = type.getDeclaredMethod(name, parameters);
+        method.setAccessible(true);
+        return method;
     }
 
     @Test
@@ -40,12 +90,14 @@ class CyclicPitchNodesTest {
 
         var sliders = spec.ui().widgets().stream()
             .filter(w -> w.kind() == CustomWidget.Kind.SLIDER).toList();
-        assertEquals(4, sliders.size());
+        assertEquals(6, sliders.size());
         assertEquals(CyclicPitchNodes.PIN_S, sliders.get(0).pin());
         assertEquals(CyclicPitchNodes.PIN_A, sliders.get(1).pin());
         // rpm 与 throttle 共用同一个 drive 引脚。
         assertEquals(CyclicPitchNodes.PIN_DRIVE, sliders.get(2).pin());
         assertEquals(CyclicPitchNodes.PIN_DRIVE, sliders.get(3).pin());
+        assertEquals(CyclicPitchNodes.PIN_YAW_RPM, sliders.get(4).pin());
+        assertEquals(CyclicPitchNodes.PIN_YAW_PITCH, sliders.get(5).pin());
         assertTrue(sliders.get(0).max() > sliders.get(0).min());
     }
 
