@@ -6,6 +6,10 @@ A cyclic-pitch rotor for Create: Schematic Compute. Single and two-block coaxial
 
 ## 上手 / Quick start
 
+两种核心都可以手持传动杆或齿轮直接右键底面，自动对齐竖轴，无需潜行。底部半轴和黄铜键随输入轴转动，即使旋翼油门为零也会转。空手右键或点击侧面打开图。
+
+For either hub, right-click the underside with a shaft or cogwheel to align it vertically without sneaking. The lower shaft and brass keys follow the input even at zero rotor throttle. Right-click with an empty hand or click a side to open the graph.
+
 1. 从创造栏放置周期变距旋翼核心（`csc_aviation:cyclic_rotor`），从底面接入 Create 动力。顶面的小号暗色箭头指向机头，运转时侧灯亮绿。
 2. 右键打开图，加入「周期变距」节点。先留空 `pos`，关闭 `rpmMode`，把 `throttle` 设为 0.25，`a` 设为 5，`s` 设为 15，二维面板调至 x=1、y=0。
 3. 在「方块 → 旋翼核心」中组装全部底座，再运行图。此时转速应为 128 RPM，攻角在 −10° 至 20° 之间变化。断电、过载或停止控制后转速归零。
