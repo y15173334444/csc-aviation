@@ -14,8 +14,11 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.item.context.UseOnContext;
@@ -132,6 +135,17 @@ public class CyclicRotorBlock extends KineticBlock implements IBE<CyclicRotorBlo
     }
 
     // ── 图宿主：右键打开自持图（客户端）/ graph host: right-click opens the self graph ──
+
+    @Override
+    protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
+                                               Player player, InteractionHand hand, BlockHitResult hit) {
+        // 底面放置先交给物品，Create 会按轴面自动对齐。默认交互会先开图并吃掉点击。
+        // Let Create align placements against the shaft. The default interaction would open the graph first.
+        ItemStack placement = hand == InteractionHand.MAIN_HAND && stack.isEmpty() ? player.getOffhandItem() : stack;
+        if (placement.getItem() instanceof BlockItem && hasShaftTowards(level, pos, state, hit.getDirection()))
+            return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
+        return super.useItemOn(stack, state, level, pos, player, hand, hit);
+    }
 
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos,

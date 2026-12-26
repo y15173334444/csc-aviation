@@ -1,5 +1,6 @@
 package io.github.y15173334444.csc_aviation.rotor;
 
+import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import dev.ryanhcode.sable.companion.math.JOMLConversion;
 import dev.ryanhcode.sable.companion.math.Pose3d;
@@ -17,6 +18,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.UseOnContext;
@@ -92,6 +94,63 @@ public final class RotorGameTests {
         test.assertTrue(Math.abs(world.y - (hub.getBlockPos().getY() + .5)) < 1e-4, "plate at hub mid-height");
         double radius = world.distance(RotorPhysics.center(hub));
         test.assertTrue(Math.abs(radius - expected) < 1e-4, "configured radius " + expected + ", got " + radius);
+    }
+
+    @GameTest(template = "rotor_empty")
+    public static void singleInputPlacement(GameTestHelper test) {
+        checkInputPlacement(test, place(test));
+    }
+
+    @GameTest(template = "rotor_empty")
+    public static void coaxialInputPlacement(GameTestHelper test) {
+        test.setBlock(HUB, Aviation.COAXIAL_ROTOR.get());
+        checkInputPlacement(test, (CyclicRotorBlockEntity) test.getLevel().getBlockEntity(test.absolutePos(HUB)));
+    }
+
+    // 水平视角且不潜行时，只有核心能为新轴提供竖直方向。放好后再接马达。
+    // Click while looking horizontally without sneaking. Only the hub can supply a preferred axis.
+    private static void checkInputPlacement(GameTestHelper test, CyclicRotorBlockEntity hub) {
+        var player = test.makeMockPlayer(GameType.SURVIVAL);
+        player.setXRot(0);
+        var pos = hub.getBlockPos();
+        var bottom = new BlockHitResult(Vec3.atBottomCenterOf(pos), Direction.DOWN, pos, false);
+        var level = test.getLevel();
+        var state = hub.getBlockState();
+        var hand = InteractionHand.MAIN_HAND;
+        test.assertTrue(state.useItemOn(ItemStack.EMPTY, level, player, hand, bottom)
+            == ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION
+            && state.useWithoutItem(level, player, bottom).consumesAction(), "empty hand still opens the graph");
+        var shaftItem = new ItemStack(BuiltInRegistries.BLOCK.get(ResourceLocation.parse("create:shaft")));
+        player.setItemInHand(InteractionHand.OFF_HAND, shaftItem);
+        test.assertTrue(state.useItemOn(ItemStack.EMPTY, level, player, hand, bottom)
+            == ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION, "empty main hand must allow offhand placement");
+        player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+        player.setItemInHand(hand, shaftItem);
+        test.useBlock(HUB, player, bottom.withDirection(Direction.EAST));
+        test.assertTrue(level.getBlockState(pos.east()).isAir() && !player.getMainHandItem().isEmpty(),
+            "side clicks must not place a shaft");
+        for (String id : new String[]{"cogwheel", "large_cogwheel", "shaft"}) {
+            var part = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("create:" + id));
+            player.setItemInHand(hand, new ItemStack(part));
+            test.useBlock(HUB, player, bottom);
+            var placed = level.getBlockState(pos.below());
+            test.assertTrue(placed.is(part) && placed.getValue(BlockStateProperties.AXIS) == Direction.Axis.Y,
+                id + " should snap to the bottom input");
+            test.assertTrue(player.getMainHandItem().isEmpty(), "consume exactly one " + id);
+            if (!id.equals("shaft")) test.setBlock(HUB.below(), Blocks.AIR);
+        }
+        test.setBlock(HUB.below(2), BuiltInRegistries.BLOCK.get(ResourceLocation.parse("create:creative_motor"))
+            .defaultBlockState().setValue(BlockStateProperties.FACING, Direction.UP));
+        test.runAfterDelay(12, () -> {
+            var shaft = (KineticBlockEntity) level.getBlockEntity(pos.below());
+            test.assertTrue(hub.getSpeed() != 0 && hub.getSpeed() == shaft.getSpeed() && hub.actualRpm() == 0,
+                "input follows the shaft even with the rotor stopped");
+            test.setBlock(HUB.below(2), Blocks.AIR);
+            test.runAfterDelay(4, () -> {
+                test.assertTrue(hub.getSpeed() == 0 && shaft.getSpeed() == 0, "disconnected input stops");
+                test.succeed();
+            });
+        });
     }
 
     @GameTest(template = "rotor_empty")
