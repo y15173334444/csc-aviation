@@ -1,0 +1,61 @@
+name: Aviation PR tests
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aviation-tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Build, unit tests and NeoForge GameTests (Java 21)
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out Aviation
+        uses: actions/checkout@v7
+        with:
+          path: csc-aviation
+          persist-credentials: false
+
+      # 固定配套 CSC 源码，保证重跑时使用相同的编辑器 API。
+      # Pin the matching CSC source so reruns use the same editor API.
+      - name: Check out Create Schematic Compute
+        uses: actions/checkout@v7
+        with:
+          repository: y15173334444/create-schematic-compute
+          ref: 44c164ccf604b23247f46c95389c50a4b284cde0
+          path: create-schematic-compute
+          persist-credentials: false
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Build the CSC dependency
+        working-directory: create-schematic-compute
+        run: sh ./gradlew --no-daemon --console=plain jar
+
+      - name: Build Aviation and run unit tests
+        working-directory: csc-aviation
+        run: |
+          sh ./gradlew --no-daemon --console=plain build
+          test -n "$(find build/test-results/test -name 'TEST-*.xml' -print -quit)"
+
+      # 另起一次构建，避免测试类和空场地进入正式 JAR。未发现测试也应失败。
+      # Keep test classes and the fixture out of the production JAR. Fail on an empty test run.
+      - name: Run rotor GameTests with Create and Sable
+        working-directory: csc-aviation
+        shell: bash
+        run: |
+          sh ./gradlew --no-daemon --console=plain runGameTestServer -ProtorGameTests | tee "$RUNNER_TEMP/rotor-tests.log"
+          grep -E 'All [1-9][0-9]* required tests? passed' "$RUNNER_TEMP/rotor-tests.log"
