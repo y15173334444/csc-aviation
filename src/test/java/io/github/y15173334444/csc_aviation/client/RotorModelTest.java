@@ -27,7 +27,8 @@ class RotorModelTest {
 
     @Test
     void hubPlateAndArmHaveResolvableFaces() throws IOException {
-        for (String name : new String[]{"cyclic_rotor", "coaxial_rotor", "coaxial_rotor_top", "blade_base", "rotor_arm"}) {
+        for (String name : new String[]{"cyclic_rotor", "coaxial_rotor", "coaxial_rotor_top", "blade_base",
+            "rotor_arm", "rotor_input_collar"}) {
             var model = read(name);
             assertFalse(model.getElements().isEmpty(), name);
             for (var part : model.getElements()) {
@@ -76,11 +77,36 @@ class RotorModelTest {
     }
 
     @Test
+    void onlyItemsBakeTheInputIntoTheHubModel() throws IOException {
+        for (String name : new String[]{"cyclic_rotor", "coaxial_rotor"}) {
+            // 世界中半轴和压环由渲染器绘制，物品没有方块实体，必须自带朝下的半轴。
+            // World hubs draw the input dynamically. Items have no renderer and need the downward shaft baked in.
+            assertTrue(read(name).getElements().stream().noneMatch(part -> part.from.y == 0), name);
+            assertEquals("csc_aviation:block/" + name,
+                asset("models/block/" + name + "_active").get("parent").getAsString());
+            var item = asset("models/item/" + name);
+            assertEquals("neoforge:composite", item.get("loader").getAsString());
+            var children = item.getAsJsonObject("children");
+            var shaft = children.getAsJsonObject("shaft");
+            var collar = children.getAsJsonObject("collar");
+            assertEquals("create:block/shaft_half", shaft.get("parent").getAsString());
+            assertEquals("csc_aviation:block/rotor_input_collar", collar.get("parent").getAsString());
+            float y = name.equals("cyclic_rotor") ? 0 : -.5f;
+            var transform = BlockModel.fromString(shaft.toString()).customData.getRootTransform();
+            var end = transform.getMatrix().transformPosition(.5f, .5f, 1, new org.joml.Vector3f());
+            assertEquals(.5f, end.x, 1e-5);
+            assertEquals(y, end.y, 1e-5);
+            assertEquals(.5f, end.z, 1e-5);
+            assertEquals(y, BlockModel.fromString(collar.toString()).customData.getRootTransform().getTranslation().y);
+        }
+    }
+
+    @Test
     void coaxialItemCentersBothHalves() throws IOException {
         var item = asset("models/item/coaxial_rotor");
         assertEquals("neoforge:composite", item.get("loader").getAsString());
         var children = item.getAsJsonObject("children");
-        assertEquals(2, children.size());
+        assertEquals(4, children.size());
         for (String key : new String[]{"lower", "upper"}) {
             var child = children.getAsJsonObject(key);
             boolean lower = key.equals("lower");

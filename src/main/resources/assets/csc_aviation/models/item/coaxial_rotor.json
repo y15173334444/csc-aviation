@@ -5,6 +5,14 @@
     "particle": "create:block/industrial_iron_block"
   },
   "children": {
+    "shaft": {
+      "parent": "create:block/shaft_half",
+      "transform": { "origin": "center", "rotation": [90, 0, 0], "translation": [0, -0.5, 0] }
+    },
+    "collar": {
+      "parent": "csc_aviation:block/rotor_input_collar",
+      "transform": { "translation": [0, -0.5, 0] }
+    },
     "lower": {
       "parent": "csc_aviation:block/coaxial_rotor",
       "transform": { "translation": [0, -0.5, 0] }

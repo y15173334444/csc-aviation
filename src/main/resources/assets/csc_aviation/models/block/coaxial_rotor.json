@@ -7,79 +7,9 @@
     "black": "minecraft:block/gray_concrete",
     "brass": "create:block/brass_block",
     "steel": "create:block/andesite_block",
-    "shaft": "create:block/axis",
-    "shaft_end": "create:block/axis_top",
     "indicator": "minecraft:block/quartz_block_top"
   },
   "elements": [
-    {
-      "name": "Drive stub",
-      "from": [6, 0, 6],
-      "to": [10, 0.5, 10],
-      "faces": {
-        "down": {"uv": [6, 6, 10, 10], "texture": "#shaft_end"},
-        "north": {"uv": [6, 6, 10, 10], "texture": "#shaft"},
-        "south": {"uv": [6, 6, 10, 10], "texture": "#shaft"},
-        "west": {"uv": [6, 6, 10, 10], "texture": "#shaft"},
-        "east": {"uv": [6, 6, 10, 10], "texture": "#shaft"}
-      }
-    },
-    {
-      "name": "Input flange 1",
-      "from": [4.625, 0.5, 1.25],
-      "to": [11.375, 0.8, 2.938],
-      "faces": {
-        "down": {"uv": [4.625, 1.25, 11.375, 2.938], "texture": "#plate"},
-        "north": {"uv": [4.625, 7.85, 11.375, 8.15], "texture": "#iron"},
-        "west": {"uv": [7.156, 7.85, 8.844, 8.15], "texture": "#iron"},
-        "east": {"uv": [7.156, 7.85, 8.844, 8.15], "texture": "#iron"}
-      }
-    },
-    {
-      "name": "Input flange 2",
-      "from": [2.9375, 0.5, 2.938],
-      "to": [13.0625, 0.8, 4.625],
-      "faces": {
-        "down": {"uv": [2.938, 2.938, 13.062, 4.625], "texture": "#plate"},
-        "north": {"uv": [2.938, 7.85, 13.062, 8.15], "texture": "#iron"},
-        "west": {"uv": [7.157, 7.85, 8.844, 8.15], "texture": "#iron"},
-        "east": {"uv": [7.157, 7.85, 8.844, 8.15], "texture": "#iron"}
-      }
-    },
-    {
-      "name": "Input flange 3",
-      "from": [1.25, 0.5, 4.625],
-      "to": [14.75, 0.8, 11.375],
-      "faces": {
-        "down": {"uv": [1.25, 4.625, 14.75, 11.375], "texture": "#plate"},
-        "north": {"uv": [1.25, 7.85, 14.75, 8.15], "texture": "#iron"},
-        "south": {"uv": [1.25, 7.85, 14.75, 8.15], "texture": "#iron"},
-        "west": {"uv": [4.625, 7.85, 11.375, 8.15], "texture": "#iron"},
-        "east": {"uv": [4.625, 7.85, 11.375, 8.15], "texture": "#iron"}
-      }
-    },
-    {
-      "name": "Input flange 4",
-      "from": [2.9375, 0.5, 11.375],
-      "to": [13.0625, 0.8, 13.062],
-      "faces": {
-        "down": {"uv": [2.938, 11.375, 13.062, 13.062], "texture": "#plate"},
-        "south": {"uv": [2.938, 7.85, 13.062, 8.15], "texture": "#iron"},
-        "west": {"uv": [7.157, 7.85, 8.843, 8.15], "texture": "#iron"},
-        "east": {"uv": [7.157, 7.85, 8.843, 8.15], "texture": "#iron"}
-      }
-    },
-    {
-      "name": "Input flange 5",
-      "from": [4.625, 0.5, 13.062],
-      "to": [11.375, 0.8, 14.75],
-      "faces": {
-        "down": {"uv": [4.625, 13.062, 11.375, 14.75], "texture": "#plate"},
-        "south": {"uv": [4.625, 7.85, 11.375, 8.15], "texture": "#iron"},
-        "west": {"uv": [7.156, 7.85, 8.844, 8.15], "texture": "#iron"},
-        "east": {"uv": [7.156, 7.85, 8.844, 8.15], "texture": "#iron"}
-      }
-    },
     {
       "name": "Outer race 1",
       "from": [4.375, 1.5, 0.75],
