@@ -19,6 +19,13 @@ group = 'io.github.y15173334444.csc_aviation'
 // Single source of truth = gradle.properties mod_version.
 version = mod_version
 
+// 显式启用独立的游戏测试，普通构建不包含测试类和空场地。
+// Keep the integration fixture out of ordinary builds.
+if (project.hasProperty('rotorGameTests')) {
+    sourceSets.main.java.srcDir 'src/gametest/java'
+    sourceSets.main.resources.srcDir 'src/gametest/resources'
+}
+
 runs {
     configureEach {
         systemProperty 'forge.logging.console.level', 'info'
@@ -34,6 +41,10 @@ runs {
         if (project.hasProperty('quickplay')) {
             arguments '--quickPlayMultiplayer', project.property('quickplay').toString()
         }
+    }
+
+    gameTestServer {
+        systemProperty 'neoforge.enabledGameTestNamespaces', 'csc_aviation'
     }
 
     server {
