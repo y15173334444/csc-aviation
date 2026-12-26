@@ -3,7 +3,6 @@ package io.github.y15173334444.csc_aviation.rotor;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** {@link RotorControl} 的纯函数锚。Pure-function anchors for {@link RotorControl}. */
 class RotorControlTest {
@@ -53,8 +52,32 @@ class RotorControlTest {
     void nonFiniteInputsFallToSafeValues() {
         var c = new RotorControl(Float.NaN, Float.NaN, Float.NaN, Float.NaN,
             Float.NaN, Float.NaN, RotorControl.Mode.RPM, false);
-        assertEquals(-1f, c.x(), EPS); // clamp(NaN) → lo
+        assertEquals(0f, c.x(), EPS);
         assertEquals(0f, c.maxTiltDeg(), EPS);
-        assertTrue(Float.isFinite(c.targetRpm()));
+        assertEquals(0f, c.targetRpm(), EPS);
+    }
+
+    @Test
+    void asymmetricStickRateMatchesBladeMotionInBothDirections() {
+        var c = new RotorControl(0.6f, -0.9f, 20, 35, 60, 0, RotorControl.Mode.RPM, false);
+        for (int i = 0; i < 16; i++) {
+            double phase = CyclicPitchMath.mountAzimuth(i, 16);
+            double h = 0.005;
+            double slope = Math.toRadians(c.pitchAt(phase + h) - c.pitchAt(phase - h)) / (2 * h);
+            for (float rpm : new float[] {-60, 60})
+                assertEquals(slope * rpm * Math.PI / 30, c.pitchRate(phase, rpm), 1e-4);
+        }
+        assertEquals(0, c.pitchRate(Double.NaN, 60));
+    }
+
+    @Test
+    void pitchRateUsesActualDirectionAndStopsAtLimits() {
+        var c = new RotorControl(1, 1, 30, 5, 512, 0, RotorControl.Mode.RPM, false);
+        double expected = Math.toRadians(30 / Math.sqrt(2)) * 2 * Math.PI;
+        assertEquals(expected, c.pitchRate(0, 60), EPS);
+        assertEquals(-expected, c.pitchRate(0, -60), EPS);
+        assertEquals(0, c.pitchRate(0, 0), EPS);
+        var clipped = new RotorControl(1, 1, 30, 85, 60, 0, RotorControl.Mode.RPM, false);
+        assertEquals(0, clipped.pitchRate(0, 60), EPS);
     }
 }
