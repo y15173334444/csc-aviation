@@ -10,6 +10,7 @@ import io.github.y15173334444.create_schematic_compute.api.client.BlockSettingsC
 import io.github.y15173334444.create_schematic_compute.api.client.BlockSettingsPanel;
 import io.github.y15173334444.create_schematic_compute.api.client.BlockSettingsPanels;
 import io.github.y15173334444.create_schematic_compute.api.client.BlockSettingsUi;
+import net.minecraft.client.resources.model.ModelResourceLocation;
 import net.minecraft.network.chat.Component;
 import net.minecraft.core.BlockPos;
 import io.github.y15173334444.csc_aviation.network.RotorActionPacket.Action;
@@ -38,6 +39,7 @@ public final class AviationClient {
 
     @SubscribeEvent
     public static void registerModels(ModelEvent.RegisterAdditional event) {
+        event.register(ModelResourceLocation.standalone(RotorArmRenderer.COLLAR.modelLocation()));
         event.register(RotorArmRenderer.ARM);
     }
 

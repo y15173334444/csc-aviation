@@ -1,3 +1,14 @@
 {
-  "parent": "csc_aviation:block/cyclic_rotor"
+  "parent": "minecraft:block/block",
+  "loader": "neoforge:composite",
+  "textures": { "particle": "create:block/industrial_iron_block" },
+  "children": {
+    "hub": { "parent": "csc_aviation:block/cyclic_rotor" },
+    "collar": { "parent": "csc_aviation:block/rotor_input_collar" },
+    "shaft": {
+      "parent": "create:block/shaft_half",
+      "transform": { "origin": "center", "rotation": [90, 0, 0] }
+    }
+  },
+  "display": { "gui": { "rotation": [30, 225, 0], "scale": [0.61, 0.61, 0.61] } }
 }
