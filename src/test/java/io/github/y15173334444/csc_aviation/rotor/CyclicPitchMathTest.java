@@ -13,6 +13,16 @@ class CyclicPitchMathTest {
     private static final float EPS = 1e-4f;
 
     @Test
+    void mountSliderKeepsTheChosenEndpointAfterServerEcho() {
+        for (int degrees = -180; degrees <= 180; degrees += 5) {
+            float wire = CyclicPitchMath.mountAngleForPacket(degrees);
+            double stored = CyclicPitchMath.normalizeRadians(wire);
+            assertEquals((float) degrees, CyclicPitchMath.mountAngleForSlider(stored), 0f);
+        }
+        assertEquals(360f / 7f, CyclicPitchMath.mountAngleForSlider(2 * Math.PI / 7), EPS);
+    }
+
+    @Test
     void clampCollapsesNonFiniteInput() {
         assertEquals(0f, CyclicPitchMath.clamp(Float.NaN, 0f, 90f), EPS);
         assertEquals(0f, CyclicPitchMath.clamp(Float.POSITIVE_INFINITY, 0f, 90f), EPS);
@@ -47,19 +57,21 @@ class CyclicPitchMathTest {
     }
 
     @Test
-    void cyclicComponentsPeakAlongTheirAxis() {
-        // ψ=0：x 满量程贡献 +maxTilt；y 不贡献。
-        assertEquals(30f, CyclicPitchMath.pitchDegrees(0f, 30f, 1f, 0f, 0.0), EPS);
-        // ψ=π/2：y 满量程贡献 +maxTilt；x 不贡献。
-        assertEquals(30f, CyclicPitchMath.pitchDegrees(0f, 30f, 0f, 1f, Math.PI / 2), EPS);
-        // ψ=π：x 满量程贡献 −maxTilt。
-        assertEquals(-30f, CyclicPitchMath.pitchDegrees(0f, 30f, 1f, 0f, Math.PI), EPS);
+    void forwardStickPeaksOnRightBladeAndRightStickPeaksAft() {
+        float[] forward = { 30, 0, -30, 0 };
+        float[] right = { 0, 30, 0, -30 };
+        for (int i = 0; i < 4; i++) {
+            double phase = CyclicPitchMath.mountAzimuth(i, 4);
+            assertEquals(forward[i], CyclicPitchMath.pitchDegrees(0, 30, 0, 1, phase), EPS);
+            assertEquals(right[i], CyclicPitchMath.pitchDegrees(0, 30, 1, 0, phase), EPS);
+            assertEquals(35, CyclicPitchMath.pitchDegrees(35, 0, 1, 1, phase), EPS);
+        }
     }
 
     @Test
     void pitchClampsAtBothEnds() {
-        assertEquals(90f, CyclicPitchMath.pitchDegrees(80f, 45f, 1f, 0f, 0.0), EPS);
-        assertEquals(-90f, CyclicPitchMath.pitchDegrees(-80f, 45f, 1f, 0f, Math.PI), EPS);
+        assertEquals(90f, CyclicPitchMath.pitchDegrees(80f, 45f, 0f, 1f, 0.0), EPS);
+        assertEquals(-90f, CyclicPitchMath.pitchDegrees(-80f, 45f, 0f, 1f, Math.PI), EPS);
     }
 
     @Test
@@ -83,6 +95,32 @@ class CyclicPitchMathTest {
         assertTrue(n >= 0.0 && n < Math.PI * 2);
         assertEquals(Math.PI * 1.5, n, 1e-9);
         assertEquals(0.0, CyclicPitchMath.normalizeRadians(Double.NaN), 1e-9);
+    }
+
+    @Test
+    void mountRadiusClearsHubAndAdjacentRootsAtEveryPitch() {
+        double[] radii = {.9375, .9375, .9375, .9375, 1.1875, 1.4375, 1.6875, 1.9375};
+        double gap = 1.0 / 16;
+        for (int count = 1; count <= radii.length; ++count) {
+            double radius = CyclicPitchMath.mountRadius(count);
+            assertEquals(radii[count - 1], radius, "count " + count);
+            double innerEdge = radius - 2.0 / 16;
+            assertEquals(radius + 2.0 / 16, radius - CyclicPitchMath.PLATE_OFFSET + .5);
+            assertTrue(innerEdge - Math.hypot(0.5, 0.5) >= gap);
+            if (count == 1) continue;
+            // 绕一圈检查首尾两片之间的夹角。 / Include the last-to-first pair across the wrap.
+            for (int i = 0; i < count; i++) {
+                double angle = CyclicPitchMath.normalizeRadians(CyclicPitchMath.mountAzimuth(i + 1, count)
+                    - CyclicPitchMath.mountAzimuth(i, count));
+                assertEquals(2 * Math.PI / count, angle, 1e-12);
+                for (int pitch = -90; pitch <= 90; pitch++) {
+                    double p = Math.toRadians(pitch);
+                    double halfWidth = (Math.abs(Math.sin(p)) + Math.abs(Math.cos(p))) / 2;
+                    double clearance = 2 * (innerEdge * Math.sin(angle / 2) - halfWidth * Math.cos(angle / 2));
+                    assertTrue(clearance >= gap);
+                }
+            }
+        }
     }
 
     @Test
