@@ -1,56 +1,83 @@
 # CSC: Aviation「航空」
 
-Create: Schematic Compute 的航空附属模组：**周期变距旋翼**。四个独立的 Sable 物理叶片
-底座绕着旋翼核心排布，攻角按底座逐个实时下发；核心只吃 Create 应力、输出转速由图里的
-目标值决定。
+[机械动力：蓝图计算机](https://github.com/y15173334444/create-schematic-compute)的周期变距旋翼附属。单旋翼和两格高的共轴反桨核心均支持每层 1–8 个独立的 Sable 叶片底座。叶片随载具移动、转动和变距。核心把 Sable 原生帆面的升力、阻力和力矩传给机身。
 
-The aviation addon for Create: Schematic Compute: a **cyclic-pitch rotor**. Four
-independent Sable physical blade bases orbit the rotor hub, each with its own live attack
-angle; the hub consumes Create stress and outputs the graph's target RPM.
+A cyclic-pitch rotor for Create: Schematic Compute. Single and two-block coaxial hubs drive 1–8 independent Sable blade bases per disk. Blades follow the vehicle and change pitch individually. The hub transfers Sable’s native sail lift, drag and moments to the carrier.
 
-## 机制 / Mechanism
+## 上手 / Quick start
 
-- **旋翼核心**（`csc_aviation:cyclic_rotor`）：底部 = Create 动力输入，顶部 = 输出；
-  内置变速 —— 输出面转速 = 图里的目标值（与输入转速无关），应力 = 常量 + 输出转速曲线。
-- **周期变距节点**（`csc_aviation:cyclic_pitch`）：A 周期变距（x/y/s，二维面板 + 滑块）、
-  B 基础攻角（a 滑块）、C RPM/油门双输入（滑块 + 模式循环）、D 旋转方向（开关）。
-  控件绑定输入引脚：未接入 = 手动可调；接入 = 只读反馈（显示连线来的值）。
-- **物理叶片底座**：每个底座是一个独立 Sable 子级；姿态每物理子步运动学驱动（位置 =
-  轮毂 + 径向偏移，朝向 = 方位角 × 攻角），攻角逐底座独立。组装/收起按底座粒度写读
-  结构 NBT（跨 plot 的 `StructureTemplate` 快照）。
-- **侧栏「方块设置」**：底座数量、组装/收起、逐底座组装切换/半径/角度/删除（带结构的
-  底座不能删除）。
-- **破坏结算**：战利品表为空，掉落在 `playerDestroy`/`wasExploded`/扳手三路统一成
-  「带完整结构 NBT 的核心物品」（预防丢失）。
-- **蓝图大印**：核心的安全 NBT 带结构与图，`getRequiredItems` 把每个底座搭载结构的
-  消耗清单并入打印需求（防刷）。
+1. 从创造栏放置周期变距旋翼核心（`csc_aviation:cyclic_rotor`），从底面接入 Create 动力。顶面的小号暗色箭头指向机头，运转时侧灯亮绿。
+2. 右键打开图，加入「周期变距」节点。先留空 `pos`，关闭 `rpmMode`，把 `throttle` 设为 0.25，`a` 设为 5，`s` 设为 15，二维面板调至 x=1、y=0。
+3. 在「方块 → 旋翼核心」中组装全部底座，再运行图。此时转速应为 128 RPM，攻角在 −10° 至 20° 之间变化。断电、过载或停止控制后转速归零。
+4. 点俯视图中的编号调整安装角。半径由底座总数决定，单独收起一片不会移动其余叶片。重叠时连续点选或点下方状态行轮换。
+5. 停机后把第一格桨叶直接接在薄片朝外的平面上。要单独收起一片，请用侧栏。拆任一已连接的薄片会拆下整个核心，所有桨叶和载荷一起存进同一个核心物品。删除底座前须先清空玩家搭建的部分并收起。
 
-## 依赖 / Dependencies
+1. Place a cyclic rotor hub from the creative tab and power it from below. The small dark arrow on top points forward. The side lamps turn green while running.
+2. Open the graph and add Cyclic Pitch. Leave `pos` blank and `rpmMode` off. Set `throttle` to 0.25, `a` to 5, `s` to 15 and the pad to x=1, y=0.
+3. Assemble the blades in Block → Rotor Hub and run the graph. Expect 128 RPM and pitch between −10° and 20°. Loss of power, overstress or loss of command stops rotation.
+4. Select a numbered mount to adjust its angle. Radius follows the configured count, so retracting one blade leaves the others in place. Click again to cycle through overlapping mounts.
+5. Stop the rotor and attach the first blade block directly to the outer face of the plate. Use the sidebar to retract just one blade. Breaking any linked plate dismantles the whole rotor and packs all blades and cargo into one hub item. Clear and retract a mount before deleting it.
 
-全部强制 / all mandatory: `create_schematic_compute` `[1.3.0,)`（API 兼容区间
-`[0.1.0, 0.2.0)`，init 期守门）、`create` `[6.0.10,)`、`sable` `[1.2.2, 2.1)`。
+## 共轴反桨核心 / Coaxial Rotor Hub
 
-## 构建与运行 / Build & run
+在创造栏选取 `csc_aviation:coaxial_rotor`，留出上下两格空间，底部接动力。右键任一格打开同一张图。在「方块 → 共轴反桨核心」切换上下桨盘。每层默认 4 片，数量共用，安装角、收放和搭建的结构逐片独立。可收放一片、一层或整机。删减数量时，上下对应底座都要收起且为空。拆任一格或已配对薄片，载荷统一装入一个共轴核心。
 
-```bash
-# 1. 先构建主仓 CSC jar（兄弟目录 build/libs 产物）
-../create-schematic-compute/gradlew jar
+两根轴线离底面 0.25 和 1.75 格，上层初始错开半个叶片间距。两层各自接朝上的白帆。上下对称装帆时，两个方向的反扭矩大致抵消。帆面、质量、气压和来流差异会留下偏航。应力按两层需求相加。单旋翼沿用原控制，忽略两个差动输入。
 
-# 2. 构建本模组（编译 + 单测）
-./gradlew build
-#    对隔离 worktree 的 CSC 产物编译：
-#    ./gradlew build -PcscJar=../csc-aviation-api/build/libs/create-schematic-compute-1.3.0.jar
+| 周期变距输入 / Cyclic Pitch | 范围 / Range | 操作 / Action |
+|---|---|---|
+| `yawRpm` | −1 … +1 | 转速差动，每层最多增减指令转速的 20%，各自限速 ±512 RPM / Up to ±20% per disk, capped at ±512 RPM |
+| `yawPitch` | −1 … +1 | 总距差动，每层最多增减 10°，几何攻角限 ±90° / Up to ±10° per disk, capped at ±90° |
 
-# 3. 开发客户端（--no-daemon 必带）
-./gradlew runClient --no-daemon
+两个滑块可独立接线，也可同时使用。在编辑区拖动右侧滚动条查看末行。正常起飞攻角下正值使机头向右，负值向左。回中后恢复等速反转，保留已积累的相位差和物理惯性。原 `rpm` 和 `pitch` 输出分别显示下层实际转速和下层第一片攻角。外部图可指向任一格。
+
+Place `csc_aviation:coaxial_rotor` with two free vertical blocks and drive it from below. Right-click either half to open the shared graph. Switch disks in Block → Coaxial Rotor Hub. Each disk starts with four plates. Both share the count, with independent angles, cargo and retraction. Retract one blade, a disk or the entire assembly. Clear and retract both slots before deleting a pair. Dismantling either half or a linked plate packs all cargo into one hub.
+
+The two axes sit 0.25 and 1.75 blocks above the bottom. The upper disk starts half a blade spacing ahead. Fit upward-facing sails to both disks. Balanced sails largely cancel reaction torque. Asymmetric loads and airflow can still produce yaw. Stress is the sum of both disks. Drag the editor scrollbar to reach the two independently wireable yaw sliders. They can be combined. In normal lifting conditions positive turns right, negative turns left. Neutral restores equal opposite speeds, preserving phase and inertia. The two outputs report lower-disk RPM and its first blade's pitch. Remote control accepts either half. Single rotors ignore both yaw inputs.
+
+## 桨根间距 / Blade spacing
+
+薄片厚 1/4 格，桨叶轴线与核心中心等高。下表给出轴心到薄片中面的距离。修改数量会重新均分安装角。旧存档保留安装角，忽略手调半径。旧五格梁改为一片，紧贴桨根的风帆保持原位。仅靠旧梁支撑的远端结构会沿空出的梁段向内靠拢。手调角度或扩建时，请停机检查间距。
+
+Each plate is a quarter block thick. The blade axis passes through the center of the hub. The radius below ends at the middle of the plate. Changing the count redistributes the mounts evenly. Old layouts retain their angles and ignore saved radii. A single plate replaces the old five-block spar. Sails attached to the root stay in place. Cargo supported only by the old spar moves inward across the vacated gaps. Check clearance after changing angles or extending blades.
+
+| 底座总数 / Mounts | 1–4 | 5 | 6 | 7 | 8 |
+|---|---:|---:|---:|---:|---:|
+| 半径（格）/ Radius (blocks) | 0.9375 | 1.1875 | 1.4375 | 1.6875 | 1.9375 |
+
+## 带帆试飞 / Flight with sails
+
+将核心和马达装在可移动的 Sable 机身上。在四个底座各装四格朝上的 Create 白帆，从较低油门开始试飞。正转时正桨距抬起前缘。反转保留几何桨距，反向安装的成对旋翼可用相反的转速和桨距抵消轴向反扭矩。单旋翼会使自由机身反向自转。无帆的底座本身不产生升力。固定在地面的核心只能演示旋转和变距。若用创造模式物理手杖锁定了机身，手持手杖左击核心或底部马达即可解锁。
+
+Mount the hub and motor on a movable Sable carrier. Fit four upward-facing Create white sails on each of four bases. Start at low throttle. Positive pitch raises the leading edge at positive RPM. Reversing rotation keeps the geometric pitch. Two matched rotors with opposite RPM and pitch can cancel yaw torque. A single rotor spins a free carrier in the opposite direction. Bare bases generate no lift. A stationary hub in the world only demonstrates rotation and pitch. If the airframe is locked, left-click the hub or motor with the Creative Physics Staff to release it.
+
+## 控制和保存 / Controls and storage
+
+- 以核心顶面箭头为前。摇杆向上（`+y`）朝机头，向右（`+x`）朝机身右侧，随载具转动。新节点的变距幅度 `s` 默认为 10°。旧图保留原值，`s=0°` 时摇杆不起作用。回中后所有桨叶恢复基础攻角，机身保留惯性，不自动回正或抵消偏航。
+- `drive` 是共用输入。关闭 `rpmMode` 时油门范围为 ±1，开启后直接输入 ±512 RPM。`reverse` 将指令取反。接线的控件只显示反馈，x、y 独立判断。两个输出分别是实际转速与第一片攻角。
+- 外部图默认关闭。打开核心的控制开关后，外部节点可在 `pos` 输入目标绝对坐标 `x y z`。必须同维度、同一 Sable 子级或都在主世界坐标系、区块已加载且相距不超过 64 格。本机图优先。
+- 用潜行扳手保留图和结构。普通采掘空核心得到空白物品，带结构时保留数据。移动装置、超限结构或尚未加载的底座会阻止收起。单轴上限 64 格，携带数据预算 1.5 MiB。
+- 蓝图打印前先收起全部叶片。只接受可核价的静态方块，单种材料合计最多一组，快照总预算 1 MiB。容器和其他方块实体仅支持搬运，不支持打印。
+
+The hub arrow points forward. Push up (`+y`) for forward or right (`+x`) for starboard. Both axes turn with the craft. New nodes start with 10° of cyclic amplitude (`s`). Existing nodes keep their settings, including 0° to disable cyclic pitch. Centering the stick returns all blades to collective pitch while the hull retains its inertia. There is no automatic leveling or yaw compensation.
+
+The shared `drive` pin takes ±1 throttle or ±512 RPM according to `rpmMode`. The `reverse` switch negates the command. Wired axes are read-only individually. Outputs report actual RPM and the first blade's pitch. Remote graphs require explicit opt-in, an absolute `x y z` target in the same loaded coordinate frame and a distance of at most 64 blocks. The local graph has priority.
+
+Sneak-wrench to keep the graph and cargo. Mining an empty hub drops a blank item. Stop moving contraptions before retracting. A stored blade spans at most 64 blocks per axis. Packed item data is limited to 1.5 MiB. Retract all blades before printing. Only safely priced static blocks can be printed, with one stack per material and a 1 MiB total template budget. Move containers with a wrench instead.
+
+## 构建与运行 / Build and run
+
+Java 21 · Minecraft 1.21.1 · NeoForge 21.1.233 · Create 6.0.10 · CSC 1.3.0 · [Sable 1.2.2](https://github.com/ryanhcode/sable/tree/mc1.21.1-1.2.2-neoforge)
+
+主模组与附属放在同级目录。请使用本工作树的配套主模组编译并安装，以启用新节点 10° 默认值、俯视图和侧栏刷新。旧版 CSC 不支持数值初始值时，新节点仍从 0° 开始。多人游戏两端请使用相同的主模组和附属包，设置协议已升级到 4。
+
+Keep the two repositories side by side. Build and install the matching host for the 10° default, mount diagram and live settings refresh. Older hosts without numeric defaults start new nodes at 0°. Install matching host and addon builds on both sides of multiplayer connections. Settings use protocol 4.
+
+```sh
+(cd ../create-schematic-compute && sh gradlew jar --no-daemon)
+sh gradlew build --no-daemon
+sh gradlew runGameTestServer -ProtorGameTests --no-daemon
+sh gradlew runClient --no-daemon
 ```
 
-## 姊妹仓 / Sibling repos
-
-| 仓库 / Repo | 关系 / Relation |
-|---|---|
-| `../create-schematic-compute` | 本体 + 公开 API（编译契约面）/ the body plus the public API |
-| `../csc-electric-push` | 首个附属（Sable 推力 + 图控制参考）/ the first addon (Sable thrust + graph reference) |
-| `../csc-example-addon` | 公开 API 示例 / the public-API example |
-
-设计文档：[docs/aviation-design.md](docs/aviation-design.md)。
+[设计和边界 / Design and limits](docs/aviation-design.md) · [可选运行依赖 / Optional runtime mods](content-mods/README.md)
