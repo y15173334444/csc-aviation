@@ -1,0 +1,64 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "particle": "create:block/industrial_iron_block",
+    "steel": "create:block/industrial_iron_block",
+    "face": "create:block/industrial_iron_block_top",
+    "brass": "create:block/brass_block"
+  },
+  "elements": [
+    {
+      "name": "Front shoulder",
+      "from": [5, 0.5, 3], "to": [11, 1.65, 5],
+      "faces": {
+        "down": {"texture": "#face"},
+        "north": {"texture": "#steel"},
+        "west": {"texture": "#steel"},
+        "east": {"texture": "#steel"}
+      }
+    },
+    {
+      "name": "Shaft collar",
+      "from": [3, 0.5, 5], "to": [13, 1.65, 11],
+      "faces": {
+        "down": {"texture": "#face"},
+        "north": {"texture": "#steel"},
+        "south": {"texture": "#steel"},
+        "west": {"texture": "#steel"},
+        "east": {"texture": "#steel"}
+      }
+    },
+    {
+      "name": "Back shoulder",
+      "from": [5, 0.5, 11], "to": [11, 1.65, 13],
+      "faces": {
+        "down": {"texture": "#face"},
+        "south": {"texture": "#steel"},
+        "west": {"texture": "#steel"},
+        "east": {"texture": "#steel"}
+      }
+    },
+    {
+      "name": "Front brass key",
+      "from": [7, 0.25, 2.5], "to": [9, 1.65, 5],
+      "faces": {
+        "down": {"texture": "#brass"},
+        "north": {"texture": "#brass"},
+        "south": {"texture": "#brass"},
+        "west": {"texture": "#brass"},
+        "east": {"texture": "#brass"}
+      }
+    },
+    {
+      "name": "Back brass key",
+      "from": [7, 0.25, 11], "to": [9, 1.65, 13.5],
+      "faces": {
+        "down": {"texture": "#brass"},
+        "north": {"texture": "#brass"},
+        "south": {"texture": "#brass"},
+        "west": {"texture": "#brass"},
+        "east": {"texture": "#brass"}
+      }
+    }
+  ]
+}

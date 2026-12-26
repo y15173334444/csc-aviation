@@ -1,8 +1,6 @@
 {
-  "parent": "minecraft:block/cube_bottom_top",
+  "parent": "csc_aviation:block/cyclic_rotor",
   "textures": {
-    "bottom": "minecraft:block/iron_block",
-    "top": "minecraft:block/redstone_lamp_on",
-    "side": "minecraft:block/iron_block"
+    "indicator": "minecraft:block/lime_concrete"
   }
 }

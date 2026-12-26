@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=north": { "model": "csc_aviation:block/coaxial_rotor_top" },
+    "facing=east": { "model": "csc_aviation:block/coaxial_rotor_top", "y": 90 },
+    "facing=south": { "model": "csc_aviation:block/coaxial_rotor_top", "y": 180 },
+    "facing=west": { "model": "csc_aviation:block/coaxial_rotor_top", "y": 270 }
+  }
+}

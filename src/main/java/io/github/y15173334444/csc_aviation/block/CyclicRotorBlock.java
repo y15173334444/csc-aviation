@@ -1,13 +1,29 @@
 package io.github.y15173334444.csc_aviation.block;
 
+import com.simibubi.create.api.schematic.requirement.SpecialBlockItemRequirement;
+import com.simibubi.create.content.equipment.wrench.IWrenchable;
 import com.simibubi.create.content.kinetics.base.KineticBlock;
+import com.simibubi.create.content.schematics.requirement.ItemRequirement;
 import com.simibubi.create.foundation.block.IBE;
 import io.github.y15173334444.create_schematic_compute.api.HostGraphs;
+import io.github.y15173334444.csc_aviation.Aviation;
+import io.github.y15173334444.csc_aviation.rotor.BladeBase;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.TickTask;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.level.Explosion;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Mirror;
@@ -16,30 +32,47 @@ import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.DirectionProperty;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.phys.BlockHitResult;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.util.BlockSnapshot;
+import net.neoforged.neoforge.event.level.BlockEvent;
+import org.slf4j.LoggerFactory;
+
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.BooleanSupplier;
 
 /**
- * 旋翼核心方块（⑦）：底部 = Create 真实传动接口，顶部 = 输出 + 方向指示，其余面为贴图。
+ * 旋翼核心方块（⑦）：底部 = Create 真实传动接口，顶部 = 方向指示，其余面为贴图。
  * 本体是图宿主（右键打开周期变距图）与内置变速的载体（逻辑在
  * {@link CyclicRotorBlockEntity}）。
  *
  * <p>The rotor hub block (⑦): the bottom face is the real Create kinetic interface, the
- * top face is the output plus the direction indicator, the other faces are wrapped in
+ * top face is the direction indicator, the other faces are wrapped in
  * textures. The block hosts the cyclic-pitch graph (right-click opens it) and the built-in
  * variable gearbox (logic in {@link CyclicRotorBlockEntity}).</p>
  */
-public class CyclicRotorBlock extends KineticBlock implements IBE<CyclicRotorBlockEntity> {
+@EventBusSubscriber(modid = Aviation.MOD_ID)
+public class CyclicRotorBlock extends KineticBlock implements IBE<CyclicRotorBlockEntity>, SpecialBlockItemRequirement {
+
+    // 服务端移除操作同步触发 onRemove，按 BE 身份防重复结算，允许嵌套拆除其他核心。
+    // Server removals call onRemove synchronously. Guard by BE identity so other hubs can break too.
+    private final Set<CyclicRotorBlockEntity> settling = Collections.newSetFromMap(new IdentityHashMap<>());
 
     /** 水平朝向（顶部方向指示的朝向）。/ the horizontal facing (the top direction indicator). */
     public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
 
-    /** 图上有非零目标转速时点亮。/ Lit while the graph asks for a non-zero target RPM. */
+    /** 底轴供能且实际转动时点亮。 / Lit while the powered rotor is turning. */
     public static final BooleanProperty ACTIVE = BooleanProperty.create("active");
 
     /**
@@ -87,8 +120,8 @@ public class CyclicRotorBlock extends KineticBlock implements IBE<CyclicRotorBlo
         return state.rotate(mirror.getRotation(state.getValue(FACING)));
     }
 
-    // ── Create 动力接口：竖直轴，上下两面都是传动口（底入、顶出）/ Create kinetic
-    //    interface: the vertical axis with both faces as ports (bottom in, top out) ──
+    // ── Create 动力接口：底面接轴，顶部只指向/ Create kinetic
+    //    interface: bottom input only, with a direction indicator on top ──
 
     @Override
     public Direction.Axis getRotationAxis(BlockState state) {
@@ -98,10 +131,21 @@ public class CyclicRotorBlock extends KineticBlock implements IBE<CyclicRotorBlo
     @Override
     public boolean hasShaftTowards(net.minecraft.world.level.LevelReader world, BlockPos pos,
                                    BlockState state, Direction face) {
-        return face.getAxis() == Direction.Axis.Y;
+        return face == Direction.DOWN;
     }
 
     // ── 图宿主：右键打开自持图（客户端）/ graph host: right-click opens the self graph ──
+
+    @Override
+    protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
+                                               Player player, InteractionHand hand, BlockHitResult hit) {
+        // 底面放置先交给物品，Create 会按轴面自动对齐。默认交互会先开图并吃掉点击。
+        // Let Create align placements against the shaft. The default interaction would open the graph first.
+        ItemStack placement = hand == InteractionHand.MAIN_HAND && stack.isEmpty() ? player.getOffhandItem() : stack;
+        if (placement.getItem() instanceof BlockItem && hasShaftTowards(level, pos, state, hit.getDirection()))
+            return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
+        return super.useItemOn(stack, state, level, pos, player, hand, hit);
+    }
 
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos,
@@ -110,53 +154,184 @@ public class CyclicRotorBlock extends KineticBlock implements IBE<CyclicRotorBlo
         return InteractionResult.SUCCESS;
     }
 
-    /** 玩家破坏（生存）：默认战利品表为空，这里掉带完整结构 NBT 的物品。
-     *  Player break (survival): the loot table is empty, so this drops the item carrying
-     *  the full structure NBT.
-     *  @param level 世界 / the level
-     *  @param player 玩家 / the player
-     *  @param pos 坐标 / the position
-     *  @param state 状态 / the state
-     *  @param blockEntity 方块实体 / the block entity
-     *  @param tool 工具 / the tool */
+    // 大炮只能消耗空白核心，避免把另一个带图或带结构的核心当作材料。
+    // The cannon may only consume blank hubs. Configured hubs can contain complete structures.
     @Override
-    public void playerDestroy(Level level, Player player, BlockPos pos, BlockState state,
-                              BlockEntity blockEntity, ItemStack tool) {
-        super.playerDestroy(level, player, pos, state, blockEntity, tool);
-        if (!level.isClientSide && !player.isCreative()
-            && blockEntity instanceof CyclicRotorBlockEntity hub)
-            Block.popResource(level, pos, hub.dropStack(level.registryAccess()));
+    public ItemRequirement getRequiredItems(BlockState state, BlockEntity be) {
+        return new ItemRequirement(new ItemRequirement.StrictNbtStackRequirement(
+            new ItemStack(this), ItemRequirement.ItemUseType.CONSUME));
     }
 
-    /** 爆炸破坏：同样保结构（战利品表为空，避免叠一份）。/ Explosion destruction also
-     *  keeps the structure (the loot table is empty, so nothing doubles).
-     *  @param level 世界 / the level
-     *  @param pos 坐标 / the position
-     *  @param explosion 爆炸 / the explosion */
+    // playerDestroy 只在可采集且已移除时调用，收回失败必须更早拦截。
+    // playerDestroy runs only after a harvestable block is gone. Veto failed retraction here.
     @Override
-    public void wasExploded(Level level, BlockPos pos, net.minecraft.world.level.Explosion explosion) {
-        super.wasExploded(level, pos, explosion);
-        if (level instanceof net.minecraft.server.level.ServerLevel server
-            && server.getBlockEntity(pos) instanceof CyclicRotorBlockEntity hub)
-            Block.popResource(server, pos, hub.dropStack(server.registryAccess()));
+    public boolean onDestroyedByPlayer(BlockState state, Level level, BlockPos pos, Player player,
+                                       boolean willHarvest, FluidState fluid) {
+        if (!(level instanceof ServerLevel server)
+            || !(server.getBlockEntity(pos) instanceof CyclicRotorBlockEntity hub))
+            return super.onDestroyedByPlayer(state, level, pos, player, willHarvest, fluid);
+        Removal path = willHarvest && !player.isCreative() ? Removal.HARVEST : Removal.DISCARD;
+        return settle(server, hub, player, path, pos,
+            () -> super.onDestroyedByPlayer(state, level, pos, player, willHarvest, fluid));
     }
 
-    /** 扳手收起：默认逻辑只掉战利品表（空），这里补上带 NBT 的物品。搬运默认逻辑
-     *  （BreakEvent 门 + 音效 + destroyBlock）。
-     *  Wrench pickup: the default path drops the (empty) loot table only; this adds the
-     *  NBT item, then delegates to the default logic (BreakEvent gate + sound + destroy).
-     *  @param state 状态 / the state
-     *  @param context 使用上下文 / the use context
-     *  @return 交互结果 / the interaction result */
+    // NeoForge 调用 wasExploded 时 BE 已删除。/ NeoForge removes the BE before wasExploded.
     @Override
-    public InteractionResult onSneakWrenched(BlockState state,
-                                             net.minecraft.world.item.context.UseOnContext context) {
-        if (context.getLevel() instanceof net.minecraft.server.level.ServerLevel server
-            && context.getPlayer() != null && !context.getPlayer().isCreative()
-            && server.getBlockEntity(context.getClickedPos()) instanceof CyclicRotorBlockEntity hub)
-            context.getPlayer().getInventory()
-                .placeItemBackInInventory(hub.dropStack(server.registryAccess()));
-        return super.onSneakWrenched(state, context);
+    public void onBlockExploded(BlockState state, Level level, BlockPos pos, Explosion explosion) {
+        if (!(level instanceof ServerLevel server)
+            || !(server.getBlockEntity(pos) instanceof CyclicRotorBlockEntity hub)) {
+            super.onBlockExploded(state, level, pos, explosion);
+            return;
+        }
+        settle(server, hub, null, Removal.HARVEST, pos, () -> {
+            super.onBlockExploded(state, level, pos, explosion);
+            return !server.getBlockState(pos).is(this);
+        });
+    }
+
+    @Override
+    public InteractionResult onSneakWrenched(BlockState state, UseOnContext context) {
+        if (!(context.getLevel() instanceof ServerLevel server)) return InteractionResult.SUCCESS;
+        BlockPos pos = context.getClickedPos();
+        Player player = context.getPlayer();
+        if (player == null || !(server.getBlockEntity(pos) instanceof CyclicRotorBlockEntity hub))
+            return InteractionResult.FAIL;
+        // Create 的取消分支同样返回 SUCCESS，不能据此决定是否给物。
+        // Create returns SUCCESS even on cancellation. Check its break event before any side effects.
+        if (denied(server, pos, player)) return InteractionResult.SUCCESS;
+        if (!settle(server, hub, player, Removal.WRENCH, pos,
+            () -> server.destroyBlock(pos, false))) return InteractionResult.FAIL;
+        return InteractionResult.SUCCESS;
+    }
+
+    // 错工具和创造模式跳过普通掉落，但仍要保护搭载结构。
+    // Preserve payloads even when the tool or creative mode suppresses normal drops.
+    enum Removal {
+        HARVEST, WRENCH, DISCARD, REPLACED;
+
+        boolean pack(boolean carries) {
+            return carries || this == WRENCH;
+        }
+    }
+
+    static boolean denied(ServerLevel level, BlockPos pos, Player player) {
+        return NeoForge.EVENT_BUS.post(new BlockEvent.BreakEvent(level, pos, level.getBlockState(pos), player))
+            .isCanceled();
+    }
+
+    // 薄片和共轴上层共用这一入口。按真实方块选择结算逻辑和物品。
+    // Plates and upper casings always delegate to the live lower block and its item.
+    static boolean removeLinked(ServerLevel level, CyclicRotorBlockEntity hub, Player player,
+                                Removal path, BlockPos clicked) {
+        BlockPos pos = hub.getBlockPos();
+        if (hub.isRemoved() || level.getBlockEntity(pos) != hub
+            || !(level.getBlockState(pos).getBlock() instanceof CyclicRotorBlock block)) return false;
+        return block.settle(level, hub, player, path, clicked, () -> level.destroyBlock(pos, false));
+    }
+
+    boolean mayBreakCompanion(ServerLevel level, BlockPos pos, Player player, BlockPos clicked) {
+        return true;
+    }
+
+    // 战利品表为空。移除前保存，成功后只交付一次。
+    // The loot table is empty. Snapshot before removal and deliver once after it succeeds.
+    private boolean settle(ServerLevel server, CyclicRotorBlockEntity hub, Player player,
+                           Removal path, BlockPos clicked, BooleanSupplier remove) {
+        BlockPos pos = hub.getBlockPos();
+        if (server.getBlockEntity(pos) != hub || !settling.add(hub)) return false;
+        try {
+            if (player != null && (!mayBreakCompanion(server, pos, player, clicked)
+                || server.getBlockEntity(pos) != hub)) return false;
+            if (!hub.bases().retractAll(server))
+                return abort(hub, player, path, "message.csc_aviation.rotor_retract_failed");
+
+            boolean carries = hub.bases().bases().stream().anyMatch(BladeBase::hasStructure);
+            ItemStack drop = ItemStack.EMPTY;
+            if (path.pack(carries)) {
+                if (path != Removal.WRENCH && !server.getGameRules().getBoolean(GameRules.RULE_DOBLOCKDROPS))
+                    return abort(hub, player, path, "message.csc_aviation.rotor_drops_disabled");
+                drop = hub.dropStack(server.registryAccess());
+                var data = drop.get(DataComponents.BLOCK_ENTITY_DATA);
+                if (data == null || !RotorPrinting.fitsPayload(data.copyTag()))
+                    return abort(hub, player, path, "message.csc_aviation.rotor_too_large");
+            } else if (path == Removal.HARVEST) {
+                drop = new ItemStack(this);
+            }
+
+            BlockState removed = hub.getBlockState();
+            if (!remove.getAsBoolean()) {
+                hub.layoutChanged();
+                return false;
+            }
+            if (!drop.isEmpty()) deliver(server, pos, removed, player, path, drop);
+            return true;
+        } finally {
+            settling.remove(hub);
+        }
+    }
+
+    // 按快照身份关联回滚事件，同一位置一 tick 内可连续操作多次。
+    // Match the exact snapshot. Multiple attempts at one position can share a tick.
+    private static final Map<BlockSnapshot, BlockEvent.EntityPlaceEvent> PLACEMENTS = new IdentityHashMap<>();
+
+    @SubscribeEvent(receiveCanceled = true)
+    public static void trackRemoval(BlockEvent.EntityPlaceEvent event) {
+        if (!(event.getLevel() instanceof ServerLevel) || PLACEMENTS.isEmpty()) return;
+        if (event instanceof BlockEvent.EntityMultiPlaceEvent multi) {
+            for (BlockSnapshot snapshot : multi.getReplacedBlockSnapshots()) PLACEMENTS.replace(snapshot, event);
+        } else {
+            PLACEMENTS.replace(event.getBlockSnapshot(), event);
+        }
+    }
+
+    private void deliver(ServerLevel level, BlockPos pos, BlockState removed, Player player,
+                         Removal path, ItemStack drop) {
+        Runnable reward = () -> {
+            if (path == Removal.WRENCH) {
+                removed.spawnAfterBreak(level, pos, ItemStack.EMPTY, true);
+                IWrenchable.playRemoveSound(level, pos);
+                if (!player.isRemoved()) {
+                    player.getInventory().placeItemBackInInventory(drop);
+                    return;
+                }
+            }
+            Block.popResource(level, pos, drop);
+        };
+        if (!level.captureBlockSnapshots) {
+            reward.run();
+            return;
+        }
+        // NeoForge 在扳手返回后还可取消放置事件并回滚整个 BE。tell 入队，execute 在主线程会立即运行。
+        // NeoForge may still restore the BE after wrench use. Queue with tell, since execute runs inline.
+        BlockSnapshot change = level.capturedBlockSnapshots.reversed().stream()
+            .filter(snapshot -> snapshot.getPos().equals(pos) && snapshot.getState().is(this))
+            .findFirst().orElse(null);
+        if (change != null) PLACEMENTS.put(change, null);
+        var server = level.getServer();
+        server.tell(new TickTask(server.getTickCount(), () -> {
+            var event = PLACEMENTS.remove(change);
+            if (event != null ? !event.isCanceled() : !level.getBlockState(pos).is(this)) reward.run();
+        }));
+    }
+
+    private static boolean abort(CyclicRotorBlockEntity hub, Player player, Removal path, String key) {
+        if (path != Removal.REPLACED) hub.layoutChanged();
+        if (player != null) player.displayClientMessage(Component.translatable(key), true);
+        return false;
+    }
+
+    @Override
+    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState replacement, boolean moving) {
+        // 强制替换已写入新状态，无法再否决。Sable 搬运、同块更新、卸载不结算。
+        // Forced replacements have committed by now. Ignore moves, state updates and chunk unloads.
+        if (!moving && !state.is(replacement.getBlock()) && level instanceof ServerLevel server
+            && !server.restoringBlockSnapshots
+            && server.getBlockEntity(pos) instanceof CyclicRotorBlockEntity hub && !settling.contains(hub)
+            && !settle(server, hub, null, Removal.REPLACED, pos, () -> true)) {
+            LoggerFactory.getLogger("csc_aviation").warn(
+                "Forced replacement at {} prevented recovery of the complete rotor payload.", pos);
+        }
+        super.onRemove(state, level, pos, replacement, moving);
     }
 
     // ── IBE ──
@@ -168,6 +343,6 @@ public class CyclicRotorBlock extends KineticBlock implements IBE<CyclicRotorBlo
 
     @Override
     public BlockEntityType<? extends CyclicRotorBlockEntity> getBlockEntityType() {
-        return io.github.y15173334444.csc_aviation.Aviation.CYCLIC_ROTOR_BE.get();
+        return Aviation.CYCLIC_ROTOR_BE.get();
     }
 }

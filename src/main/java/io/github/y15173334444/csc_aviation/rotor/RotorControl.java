@@ -12,17 +12,24 @@ package io.github.y15173334444.csc_aviation.rotor;
  * constructor clamps everything into range; {@link #targetRpm()} folds the dual-input
  * mode and the direction into a signed target RPM.</p>
  *
- * @param x 周期变距分量 x ∈ [-1,1] / the cyclic component x
- * @param y 周期变距分量 y ∈ [-1,1] / the cyclic component y
+ * @param x 机身向右为正，范围 [-1,1] / rightward cyclic input in [-1,1]
+ * @param y 机头箭头向前为正，范围 [-1,1] / forward cyclic input in [-1,1]
  * @param maxTiltDeg 周期变距最大倾角 s ∈ [0,90] / the cyclic max tilt s
  * @param basePitchDeg 基础攻角 a ∈ [-90,90] / the collective base pitch a
  * @param rpm RPM 输入 ∈ [-512,512] / the RPM input
  * @param throttle 油门输入 ∈ [-1,1] / the throttle input
  * @param mode 双输入模式 / the dual-input mode
  * @param reverse 反向（true = 目标转速取反）/ reverse (true = negate the target RPM)
+ * @param yawRpm 共轴转速差动，正向右偏航 / speed differential, positive turns right
+ * @param yawPitch 共轴总距差动，正向右偏航 / collective differential, positive turns right
  */
 public record RotorControl(float x, float y, float maxTiltDeg, float basePitchDeg,
-                           float rpm, float throttle, Mode mode, boolean reverse) {
+                           float rpm, float throttle, Mode mode, boolean reverse, float yawRpm, float yawPitch) {
+
+    public RotorControl(float x, float y, float maxTiltDeg, float basePitchDeg,
+                        float rpm, float throttle, Mode mode, boolean reverse) {
+        this(x, y, maxTiltDeg, basePitchDeg, rpm, throttle, mode, reverse, 0, 0);
+    }
 
     /** 双输入模式。/ the dual-input mode. */
     public enum Mode {
@@ -48,7 +55,21 @@ public record RotorControl(float x, float y, float maxTiltDeg, float basePitchDe
             CyclicPitchMath.PITCH_LIMIT_DEG);
         rpm = CyclicPitchMath.clamp(rpm, -CyclicPitchMath.MAX_RPM, CyclicPitchMath.MAX_RPM);
         throttle = CyclicPitchMath.clamp(throttle, -1f, 1f);
+        yawRpm = CyclicPitchMath.clamp(yawRpm, -1f, 1f);
+        yawPitch = CyclicPitchMath.clamp(yawPitch, -1f, 1f);
         mode = mode == null ? Mode.THROTTLE : mode;
+    }
+
+    /**
+     * 两层反转，镜像总距，保留随各自方位求值的同向周期项。正偏航增加朝右转动机身的反扭矩。
+     * Mirror collective and RPM, keep cyclic in the body frame. Positive yaw favors rightward reaction torque.
+     */
+    RotorControl forDisk(boolean upper) {
+        float sign = upper ? -1f : 1f;
+        float speed = targetRpm();
+        float mixedRpm = sign * speed - Math.abs(speed) * .20f * yawRpm;
+        float collective = sign * basePitchDeg - 10f * yawPitch;
+        return new RotorControl(x, y, maxTiltDeg, collective, mixedRpm, 0, Mode.RPM, false);
     }
 
     /** 双输入模式合成后的目标转速（未含方向）。/ the target RPM after folding the
@@ -63,5 +84,20 @@ public record RotorControl(float x, float y, float maxTiltDeg, float basePitchDe
     public float targetRpm() {
         float magnitude = magnitudeRpm();
         return reverse ? -magnitude : magnitude;
+    }
+
+    /** 用旋翼本地相位求攻角。 / Sample pitch at a rotor-local phase. */
+    public float pitchAt(double phase) {
+        return CyclicPitchMath.pitchDegrees(basePitchDeg, maxTiltDeg, x, y, phase);
+    }
+
+    // 周期项对方位角求导。饱和时停止变距，指令突变不产生虚假的速度尖峰。
+    // Differentiate only the cyclic law. Suppress clipped motion and command discontinuities.
+    double pitchRate(double phase, float actualRpm) {
+        if (actualRpm == 0 || maxTiltDeg == 0 || Math.abs(pitchAt(phase)) >= CyclicPitchMath.PITCH_LIMIT_DEG)
+            return 0;
+        // 对相位求导等价于把杆量 (x, y) 变成 (-y, x)。 / Phase derivative uses the same law at (-y, x).
+        double slope = maxTiltDeg * CyclicPitchMath.cyclicFactor(-y, x, phase);
+        return Math.toRadians(slope) * actualRpm * Math.PI / 30.0;
     }
 }

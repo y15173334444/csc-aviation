@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "csc_aviation:cyclic_rotor",
+    "csc_aviation:coaxial_rotor",
+    "csc_aviation:coaxial_rotor_top",
+    "csc_aviation:blade_base"
+  ]
+}
