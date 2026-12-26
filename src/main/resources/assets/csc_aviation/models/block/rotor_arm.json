@@ -1,0 +1,78 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "particle": "create:block/industrial_iron_block",
+    "iron": "create:block/industrial_iron_block",
+    "plate": "create:block/industrial_iron_block_top",
+    "brass": "create:block/brass_block",
+    "steel": "create:block/andesite_block",
+    "shaft": "create:block/axis"
+  },
+  "elements": [
+    {
+      "name": "Steel link",
+      "from": [0, 6, 6],
+      "to": [16, 10, 10],
+      "faces": {
+        "down": {"uv": [0, 6, 16, 10], "texture": "#shaft"},
+        "up": {"uv": [0, 6, 16, 10], "texture": "#shaft"},
+        "north": {"uv": [0, 6, 16, 10], "texture": "#shaft"},
+        "south": {"uv": [0, 6, 16, 10], "texture": "#shaft"},
+        "west": {"uv": [0, 6, 16, 10], "texture": "#shaft"},
+        "east": {"uv": [0, 6, 16, 10], "texture": "#shaft"}
+      }
+    },
+    {
+      "name": "Inner cuff",
+      "from": [1.6, 5.4, 5.4],
+      "to": [6.75, 10.6, 10.6],
+      "faces": {
+        "down": {"uv": [1.6, 5.4, 6.75, 10.6], "texture": "#brass"},
+        "up": {"uv": [1.6, 5.4, 6.75, 10.6], "texture": "#brass"},
+        "north": {"uv": [5.425, 5.4, 10.575, 10.6], "texture": "#brass"},
+        "south": {"uv": [5.425, 5.4, 10.575, 10.6], "texture": "#brass"},
+        "west": {"uv": [5.4, 5.4, 10.6, 10.6], "texture": "#brass"},
+        "east": {"uv": [5.4, 5.4, 10.6, 10.6], "texture": "#brass"}
+      }
+    },
+    {
+      "name": "Bearing neck",
+      "from": [6.75, 5.75, 5.75],
+      "to": [8.6, 10.25, 10.25],
+      "faces": {
+        "down": {"uv": [6.75, 5.75, 8.6, 10.25], "texture": "#steel"},
+        "up": {"uv": [6.75, 5.75, 8.6, 10.25], "texture": "#steel"},
+        "north": {"uv": [7.075, 5.75, 8.925, 10.25], "texture": "#steel"},
+        "south": {"uv": [7.075, 5.75, 8.925, 10.25], "texture": "#steel"},
+        "west": {"uv": [5.75, 5.75, 10.25, 10.25], "texture": "#steel"},
+        "east": {"uv": [5.75, 5.75, 10.25, 10.25], "texture": "#steel"}
+      }
+    },
+    {
+      "name": "Outer collar",
+      "from": [9, 5, 5],
+      "to": [15, 11, 11],
+      "faces": {
+        "down": {"uv": [9, 5, 15, 11], "texture": "#plate"},
+        "up": {"uv": [9, 5, 15, 11], "texture": "#plate"},
+        "north": {"uv": [5, 5, 11, 11], "texture": "#iron"},
+        "south": {"uv": [5, 5, 11, 11], "texture": "#iron"},
+        "west": {"uv": [5, 5, 11, 11], "texture": "#iron"},
+        "east": {"uv": [5, 5, 11, 11], "texture": "#iron"}
+      }
+    },
+    {
+      "name": "Locknut",
+      "from": [10.5, 4.6, 4.6],
+      "to": [12.75, 11.4, 11.4],
+      "faces": {
+        "down": {"uv": [10.5, 4.6, 12.75, 11.4], "texture": "#brass"},
+        "up": {"uv": [10.5, 4.6, 12.75, 11.4], "texture": "#brass"},
+        "north": {"uv": [6.875, 4.6, 9.125, 11.4], "texture": "#brass"},
+        "south": {"uv": [6.875, 4.6, 9.125, 11.4], "texture": "#brass"},
+        "west": {"uv": [4.6, 4.6, 11.4, 11.4], "texture": "#brass"},
+        "east": {"uv": [4.6, 4.6, 11.4, 11.4], "texture": "#brass"}
+      }
+    }
+  ]
+}

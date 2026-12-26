@@ -1,0 +1,6 @@
+{
+  "parent": "csc_aviation:block/coaxial_rotor",
+  "textures": {
+    "indicator": "minecraft:block/lime_concrete"
+  }
+}
