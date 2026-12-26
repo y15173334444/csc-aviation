@@ -16,8 +16,8 @@ public final class NodeInputs {
      *  @param text 文本 / the text
      *  @return 坐标；畸形为 null / the position; null when malformed */
     public static BlockPos parsePos(String text) {
-        if (text == null || text.isBlank()) return null;
-        String[] parts = text.trim().split("[ ,]+");
+        if (text == null || text.isBlank() || text.length() > 64) return null;
+        String[] parts = text.trim().split("[,\\s]+", -1);
         if (parts.length != 3) return null;
         try {
             return new BlockPos(Integer.parseInt(parts[0]), Integer.parseInt(parts[1]),
