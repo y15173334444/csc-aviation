@@ -84,6 +84,8 @@ Sable 物理叶片上搭载的结构若加入打印需求清单，可防止刷�
 
 ### 3.1 轴承和桨根 / Bearing and blade roots
 
+两种核心共用底面输入。手持方块点击轴面时跳过默认开图交互，由 Create 通过 `hasShaftTowards(DOWN)` 对齐传动杆和齿轮。输入半轴和带黄铜键的压环按 Create 的 `getSpeed()` 和相位渲染，桨叶收起、停桨或差动偏航都不改变输入轴的显示转速。断电或过载时输入轴随动力网停转。
+
 核心顶面用小号暗色箭头标机头，运转时只点亮侧灯。连接臂从轴承伸入薄片，按 Sable 两端的插值姿态绘制，不增加质量或碰撞体。单旋翼的连接臂和桨根轴线都通过核心方块底面以上 0.5 格。变距绕径向轴旋转，机身倾斜时整组随动。
 
 参考航空学的[薄片形状](https://github.com/Creators-of-Aeronautics/Simulated-Project/blob/41c5b61a9f42c99812271eedd85b53d4fbcf2c5e/simulated/common/src/main/java/dev/simulated_team/simulated/index/SimBlockShapes.java#L46-L56)和[破坏联动](https://github.com/Creators-of-Aeronautics/Simulated-Project/blob/41c5b61a9f42c99812271eedd85b53d4fbcf2c5e/simulated/common/src/main/java/dev/simulated_team/simulated/content/blocks/swivel_bearing/link_block/SwivelBearingPlateBlockEntity.java#L45-L62)，将每片底座的局部 +X 定义为朝外。薄片占 12–16 像素，选取和支撑面覆盖 12.1–16 像素，碰撞截面居中且宽高各 10 像素。第一格桨叶直接接在外侧。每片地块独立，多个薄片共享同一核心。
@@ -169,6 +171,7 @@ A motorless free joint suppresses contact only between each attached blade, incl
 - ✅ [共轴装配 GameTest](../src/gametest/java/io/github/y15173334444/csc_aviation/rotor/CoaxialBlockGameTests.java) 覆盖两格放置、联动拆除、保护、载荷回放、移动和强制替换。另测两层共 16 个底座、分层收放、共用图节点、上下层独立相位及收回后的保存。
 - ✅ 共轴飞行测试覆盖 32 面白帆、无差动配平、缺桨、正反转杆向、两种差动单用和叠加。连续 90 刻检测偏航及回中过程，核对每刻上下层转角。
 - ✅ 在单人旋翼测试存档中手动操作共轴反桨核心，确认主动偏航正常。
+- ✅ 在旋翼测试存档中手动确认底轴旋转和自动吸附正常。[底轴放置 GameTest](../src/gametest/java/io/github/y15173334444/csc_aviation/rotor/RotorGameTests.java) 覆盖单旋翼和共轴核心，验证传动杆与大小齿轮自动对轴、停桨时底轴跟转和断电停转。
 - ✅ [帆面 GameTest](../src/gametest/java/io/github/y15173334444/csc_aviation/rotor/RotorAerodynamicsGameTests.java) 覆盖 16 格白帆、正反转配对桨距、无帆对照、停转阻力、周期变距力矩和 512 RPM。
 - ✅ 单测覆盖控制优先级、应力、相位、姿态、存档迁移、材料、动作边界和交互。
 - ✅ NeoForge GameTest 使用 Sable 1.2.2 和 Rapier 运行，覆盖底轴供能、移动母体、单片变距、跨区块扳手搬运、同刻收放、预览同步和失败回滚。
