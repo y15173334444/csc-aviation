@@ -47,16 +47,20 @@ public final class RotorAerodynamicsGameTests {
     }
 
     private static Rig assemble(GameTestHelper test, boolean sails, boolean coaxial, Direction outward) {
-        var level = test.getLevel();
-        boolean horizontal = outward.getAxis().isHorizontal();
-        Direction facing = horizontal ? outward : Direction.WEST;
         var pose = new Pose3d();
         pose.position().set(JOMLConversion.atCenterOf(test.absolutePos(new BlockPos(7, 3, 7)))).add(0, 45, 0);
         pose.orientation().rotateY(1.2);
         // 共轴横放时将机身绕轴侧翻，让箭头方向的速度投影避开重力。
         // Roll the horizontal coaxial rig so gravity has no component along its local arrow.
-        if (horizontal && coaxial) pose.orientation().rotateAxis(Math.PI / 2,
+        if (outward.getAxis().isHorizontal() && coaxial) pose.orientation().rotateAxis(Math.PI / 2,
             outward.getStepX(), 0, outward.getStepZ());
+        return assemble(test, sails, coaxial, outward, pose);
+    }
+
+    private static Rig assemble(GameTestHelper test, boolean sails, boolean coaxial, Direction outward, Pose3d pose) {
+        var level = test.getLevel();
+        boolean horizontal = outward.getAxis().isHorizontal();
+        Direction facing = horizontal ? outward : Direction.WEST;
         var ship = (ServerSubLevel) SubLevelContainer.getContainer(level).allocateNewSubLevel(pose);
         var plot = ship.getPlot();
         var blocks = plot.getEmbeddedLevelAccessor();
@@ -90,6 +94,100 @@ public final class RotorAerodynamicsGameTests {
     @GameTest(template = "rotor_empty", batch = "rotor_lift")
     public static void positivePitchLiftsAndReacts(GameTestHelper test) {
         exercise(test, true, 153.6f, 35);
+    }
+
+    @GameTest(template = "rotor_empty", batch = "rotor_axis_free")
+    public static void bareCarrierGyroFollowsItsInertiaAxes(GameTestHelper test) {
+        compareHorizontalAxes(test, false);
+    }
+
+    @GameTest(template = "rotor_empty", batch = "rotor_axis_powered")
+    public static void poweredRotorKeepsTheSameTiltAcrossAxes(GameTestHelper test) {
+        compareHorizontalAxes(test, true);
+    }
+
+    // 默认测试位置可距原点上千万格。两条航线靠近原点，避免单精度积分丢掉水平位移。
+    // Keep both paths near the origin. Far-away random test coordinates can quantize away horizontal travel.
+    private static void compareHorizontalAxes(GameTestHelper test, boolean powered) {
+        var level = test.getLevel();
+        for (int x = -1; x <= 2; x++)
+            for (int z = -3; z <= 0; z++) level.setChunkForced(x, z, true);
+        var pair = new Rig[2];
+        var start = new Vector3d[2];
+        for (int i = 0; i < 2; i++) {
+            var direction = i == 0 ? Direction.EAST : Direction.NORTH;
+            start[i] = new Vector3d(.5, -9.5, .5).fma(12, JOMLConversion.atLowerCornerOf(direction.getNormal()));
+            var pose = new Pose3d();
+            pose.position().set(start[i]);
+            pair[i] = assemble(test, powered, false, direction, pose);
+        }
+        if (!powered) scheduleComparison(test, pair, 4, false, () -> {
+            for (var rig : pair) test.assertTrue(rig.hub().bases().retractAll(level), "remove all blades");
+        });
+        var command = new RotorControl(0, 0, 10, 35, 153.6f, 0, RotorControl.Mode.RPM, false);
+        for (int i = 0; i <= 20; i++) {
+            int tick = i;
+            scheduleComparison(test, pair, 6 + tick, tick == 20, () -> {
+                var axes = new Vector3d[2];
+                for (int k = 0; k < 2; k++) {
+                    var rig = pair[k];
+                    var hub = rig.hub();
+                    var body = RigidBodyHandle.of(rig.ship());
+                    if (powered) test.assertTrue(hub.applyControl(command, hub.getBlockPos())
+                        && hub.actualRpm() == command.targetRpm(), "powered flight");
+                    if (tick == 0) {
+                        // 动力网稳定后只复位一次。空机身给少量横向角速度以激发陀螺效应。
+                        // Reset once after the motor connects. Seed transverse spin on the bare body to excite precession.
+                        var spin = powered ? new Vector3d() : rig.axis().mul(9).add(0, .4, 0);
+                        body.addLinearAndAngularVelocity(body.getLinearVelocity(new Vector3d()).negate(),
+                            spin.sub(body.getAngularVelocity(new Vector3d())));
+                        body.teleport(start[k], new org.joml.Quaterniond());
+                        if (powered) for (var base : hub.bases().bases())
+                            test.assertTrue(RotorPhysics.place(hub, base, RotorBaseManager.resolve(level, base)),
+                                "align blades before launch");
+                    }
+                    var pose = rig.ship().logicalPose();
+                    var axis = rig.axis();
+                    var current = pose.orientation().transform(new Vector3d(axis));
+                    var right = rig.arrow().cross(axis);
+                    axes[k] = new Vector3d(current.dot(axis), current.dot(right), current.y);
+                    // 关闭陀螺效应也会让两轴相等，需单独验证进动。
+                    // Equal paths alone would also pass with gyroscopic forces disabled.
+                    if (!powered && tick == 1)
+                        test.assertTrue(body.getAngularVelocity(new Vector3d()).dot(right) > .01,
+                            "expected gyroscopic precession on " + rig.outward());
+                    if (tick == 20) {
+                        test.assertTrue(body.getAngularVelocity(new Vector3d()).dot(current) > 1, "retain spin");
+                        if (powered) test.assertTrue(new Vector3d(pose.position()).sub(start[k]).dot(axis) > 5,
+                            "carrier must move through the world");
+                    }
+                }
+                test.assertTrue(axes[0].distance(axes[1]) < .004, "axis mismatch at " + tick
+                    + " ticks: east " + axes[0] + ", north " + axes[1]);
+            });
+        }
+    }
+
+    // 两批共用航线，断言失败也要移除刚体。 / Clear the shared flight paths even on assertion failure.
+    private static void scheduleComparison(GameTestHelper test, Rig[] pair, int delay, boolean last, Runnable step) {
+        test.runAfterDelay(delay, () -> {
+            try {
+                step.run();
+            } catch (RuntimeException failure) {
+                for (var rig : pair) {
+                    try {
+                        release(test, rig);
+                    } catch (RuntimeException cleanup) {
+                        failure.addSuppressed(cleanup);
+                    }
+                }
+                throw failure;
+            }
+            if (last) {
+                for (var rig : pair) release(test, rig);
+                test.succeed();
+            }
+        });
     }
 
     @GameTest(template = "rotor_empty", batch = "rotor_reverse")
@@ -417,9 +515,13 @@ public final class RotorAerodynamicsGameTests {
     }
 
     private static void cleanUp(GameTestHelper test, Rig rig) {
+        release(test, rig);
+        test.succeed();
+    }
+
+    private static void release(GameTestHelper test, Rig rig) {
         test.assertTrue(rig.hub().bases().retractAll(test.getLevel()), "stow after flight");
         SubLevelContainer.getContainer(test.getLevel()).removeSubLevel(rig.ship(), SubLevelRemovalReason.REMOVED);
-        test.succeed();
     }
 
     private static void exercise(GameTestHelper test, boolean sails, float rpm, float pitch) {

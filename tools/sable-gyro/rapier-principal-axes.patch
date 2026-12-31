@@ -1,0 +1,26 @@
+diff --git a/src/dynamics/rigid_body.rs b/src/dynamics/rigid_body.rs
+index 0f4ef43..c5dd189 100644
+--- a/src/dynamics/rigid_body.rs
++++ b/src/dynamics/rigid_body.rs
+@@ -1438,7 +1438,11 @@ impl RigidBody {
+         // NOTE: integrating the gyroscopic forces implicitly are both slower and
+         //       very dissipative. Instead, we only keep the explicit term and
+         //       ensure angular momentum is preserved (similar to Jolt).
+-        let w = self.pos.position.rotation.inverse() * self.angvel();
++        // 主惯量分量定义在惯量主轴系，主轴未必与机身轴重合。
++        // Principal moments are diagonal only in the principal inertia frame.
++        let principal_to_world = self.pos.position.rotation
++            * self.mprops.local_mprops.principal_inertia_local_frame;
++        let w = principal_to_world.inverse() * self.angvel();
+         let i = self.mprops.local_mprops.principal_inertia();
+         let ii = self.mprops.local_mprops.inv_principal_inertia;
+         let curr_momentum = i * w;
+@@ -1449,7 +1453,7 @@ impl RigidBody {
+         if total_momentum_sqnorm != 0.0 {
+             let capped_momentum =
+                 total_momentum * (curr_momentum.length_squared() / total_momentum_sqnorm).sqrt();
+-            self.pos.position.rotation * (ii * capped_momentum)
++            principal_to_world * (ii * capped_momentum)
+         } else {
+             self.angvel()
+         }
