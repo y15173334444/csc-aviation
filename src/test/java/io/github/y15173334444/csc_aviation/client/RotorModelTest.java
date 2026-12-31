@@ -3,6 +3,8 @@ package io.github.y15173334444.csc_aviation.client;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.minecraft.client.renderer.block.model.BlockModel;
+import net.minecraft.client.renderer.block.model.Variant;
+import net.minecraft.core.Direction;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -49,25 +51,44 @@ class RotorModelTest {
     }
 
     @Test
-    void coaxialHalvesKeepBothPivotsAndShareHeading() throws IOException {
+    void everyHubVariantAlignsTheShaftAndArrow() throws IOException {
+        var single = asset("blockstates/cyclic_rotor").getAsJsonObject("variants");
         var lower = asset("blockstates/coaxial_rotor").getAsJsonObject("variants");
         var upper = asset("blockstates/coaxial_rotor_top").getAsJsonObject("variants");
-        String[] directions = {"north", "east", "south", "west"};
-        for (int i = 0; i < directions.length; i++) {
-            String key = "facing=" + directions[i];
-            checkVariant(upper.getAsJsonObject(key), "coaxial_rotor_top", 90 * i);
-            checkVariant(lower.getAsJsonObject(key + ",active=false"), "coaxial_rotor", 90 * i);
-            checkVariant(lower.getAsJsonObject(key + ",active=true"), "coaxial_rotor_active", 90 * i);
+        assertEquals(16, single.size());
+        assertEquals(16, lower.size());
+        assertEquals(8, upper.size());
+        for (Direction facing : Direction.Plane.HORIZONTAL) {
+            for (boolean horizontal : new boolean[]{false, true}) {
+                String key = "facing=" + facing + ",horizontal=" + horizontal;
+                Direction outward = horizontal ? facing : Direction.UP;
+                Direction arrow = horizontal ? Direction.UP : facing;
+                checkVariant(upper, key, "coaxial_rotor_top", outward, arrow);
+                for (boolean active : new boolean[]{false, true}) {
+                    String state = key + ",active=" + active;
+                    String suffix = active ? "_active" : "";
+                    checkVariant(single, state, "cyclic_rotor" + suffix, outward, arrow);
+                    checkVariant(lower, state, "coaxial_rotor" + suffix, outward, arrow);
+                }
+            }
         }
-        // 同一根竖轴上有两道深色轴承轨道。 / Two dark bearing tracks share one vertical shaft.
-        checkPivot("coaxial_rotor", 4);
-        checkPivot("coaxial_rotor_top", 28 - 16);
     }
 
-    private static void checkVariant(JsonObject variant, String model, int yaw) {
-        assertNotNull(variant, model);
-        assertEquals("csc_aviation:block/" + model, variant.get("model").getAsString());
-        assertEquals(yaw, variant.has("y") ? variant.get("y").getAsInt() : 0);
+    private static void checkVariant(JsonObject variants, String key, String model, Direction outward, Direction arrow) {
+        assertTrue(variants.has(key), key);
+        var variant = new Variant.Deserializer().deserialize(variants.get(key), Variant.class, null);
+        assertEquals("csc_aviation:block/" + model, variant.getModelLocation().toString(), key);
+        // 用游戏的变换矩阵同时检查轴向和箭头，防止绕轴倒置。
+        // Check both axes with Minecraft's matrix to catch a correct shaft with an upside-down arrow.
+        var rotation = variant.getRotation().getMatrix();
+        assertEquals(outward, Direction.rotate(rotation, Direction.UP), key);
+        assertEquals(arrow, Direction.rotate(rotation, Direction.NORTH), key);
+    }
+
+    @Test
+    void coaxialHalvesKeepBothPivots() throws IOException {
+        checkPivot("coaxial_rotor", 4);
+        checkPivot("coaxial_rotor_top", 28 - 16);
     }
 
     private static void checkPivot(String name, int height) throws IOException {

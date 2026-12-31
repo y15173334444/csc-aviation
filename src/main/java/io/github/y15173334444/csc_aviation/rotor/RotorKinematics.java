@@ -20,8 +20,8 @@ public final class RotorKinematics {
      * 正桨距抬高正转时的前缘（叶片局部 +Z），反转保持同一几何桨距。
      * Positive pitch raises the forward edge (blade-local +Z) for positive RPM.
      * Reversing the rotor preserves the geometric pitch.
-     * @param frame 母体朝向 / parent orientation
-     * @param azimuth 含核心朝向的方位角（弧度） / azimuth including hub yaw, in radians
+     * @param frame 核心的世界朝向（含母体姿态与安装朝向） / world orientation of the mounted hub
+     * @param azimuth 旋翼局部方位角（弧度） / rotor-local azimuth in radians
      * @param pitchDegrees 有符号桨距（度） / signed pitch in degrees
      * @return 叶片在世界中的朝向 / blade orientation in world space
      */
@@ -32,7 +32,7 @@ public final class RotorKinematics {
     /**
      * 与 {@link #orientation} 的两个旋转同号，结果不含母体自转。
      * Match the two signed rotations in {@link #orientation}, excluding parent angular velocity.
-     * @param worldAxis 母体局部 +Y 的世界单位向量 / parent +Y unit vector in world space
+     * @param worldAxis 旋翼轴朝外的世界单位向量 / outward rotor axis in world space
      * @param signedRpm 带符号的旋翼实际转速 / signed actual rotor RPM
      * @param worldRadial 叶片局部 +X 的世界单位向量 / blade +X unit vector in world space
      * @param pitchRateRadPerSec 有符号桨距变化率（弧度每秒） / signed pitch rate in rad/s

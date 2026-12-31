@@ -1,7 +1,9 @@
 package io.github.y15173334444.csc_aviation.node;
 
 import io.github.y15173334444.csc_aviation.Aviation;
+import io.github.y15173334444.csc_aviation.block.CoaxialRotorBlock;
 import io.github.y15173334444.csc_aviation.block.CyclicRotorBlockEntity;
+import io.github.y15173334444.csc_aviation.block.RotorMount;
 import io.github.y15173334444.csc_aviation.rotor.RotorControl;
 import io.github.y15173334444.create_schematic_compute.api.CustomNodeBehavior;
 import io.github.y15173334444.create_schematic_compute.api.CustomNodeContext;
@@ -141,9 +143,14 @@ public final class CyclicPitchNodes {
                 || level.isOutsideBuildHeight(target) || !level.hasChunkAt(target))
                 return CustomNodeResult.done(0f, 0f);
             var sable = dev.ryanhcode.sable.companion.SableCompanion.INSTANCE;
-            if (level.getBlockState(target).is(Aviation.COAXIAL_ROTOR_TOP.get())) {
-                target = target.below();
-                if (!level.getBlockState(target).is(Aviation.COAXIAL_ROTOR.get())) return CustomNodeResult.done(0f, 0f);
+            var state = level.getBlockState(target);
+            if (state.is(Aviation.COAXIAL_ROTOR_TOP.get())) {
+                // 横装时两格可能跨区块，校验后再读取动力端。
+                // The casing can span a chunk boundary. Validate the input end before reading it.
+                target = target.relative(RotorMount.outward(state).getOpposite());
+                if (from.distSqr(target) > 64 * 64 || level.isOutsideBuildHeight(target) || !level.hasChunkAt(target)
+                    || !CoaxialRotorBlock.matches(level.getBlockState(target), state))
+                    return CustomNodeResult.done(0f, 0f);
             }
             if (sable.getContaining(level, from) != sable.getContaining(level, target)
                 || !(level.getBlockEntity(target) instanceof CyclicRotorBlockEntity hub))

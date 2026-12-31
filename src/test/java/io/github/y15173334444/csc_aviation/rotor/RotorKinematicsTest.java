@@ -33,31 +33,39 @@ class RotorKinematicsTest {
 
     @Test void angularVelocityMatchesCyclicBladeMotionOnATiltedParent() {
         var parent = new Quaterniond().rotateXYZ(0.35, 2.4, 1.2);
-        var axis = parent.transform(new Vector3d(0, 1, 0));
+        assertCyclicVelocity(new Quaterniond(parent).rotateY(-Math.PI / 2), parent.transform(new Vector3d(0, 1, 0)));
+    }
+
+    @Test void sideMountSpinsAboutTheTransformedShaftWithAnUpwardArrow() {
+        var parent = new Quaterniond().rotateXYZ(0.35, 2.4, 1.2);
+        // 朝南横放，局部 +Y 变为南、−Z 变为上。 / South-facing mount maps +Y south and −Z up.
+        assertCyclicVelocity(new Quaterniond(parent).rotateX(Math.PI / 2), parent.transform(new Vector3d(0, 0, 1)));
+    }
+
+    private static void assertCyclicVelocity(Quaterniond frame, Vector3d axis) {
         var point = new Vector3d(3, 0.1, 0.6);
-        double yaw = Math.PI / 2;
         // 固定相位步长做四阶差分，避免半角余弦在 π 附近丢失精度。
         // Use a fixed phase step and a fourth-order stencil near the half-angle cosine zero.
         double h = 1e-3;
         for (double phase : new double[] {0, 0.7, Math.PI / 2, Math.PI, 2 * Math.PI}) {
-            var radial = RotorKinematics.radial(phase + yaw, 1).rotate(parent);
+            var radial = RotorKinematics.radial(phase, 1).rotate(frame);
             for (double rpm : new double[] {-512, 0, 153.6, 512}) {
                 double rate = rpm * Math.PI / 30;
                 double pitchRate = Math.toRadians(-15 * Math.sin(phase) + 8 * Math.cos(phase)) * rate;
                 var omega = RotorKinematics.relativeAngularVelocity(axis, rpm, radial, pitchRate);
-                var velocity = omega.cross(cyclicPosition(parent, point, yaw, phase));
-                var difference = cyclicPosition(parent, point, yaw, phase + h)
-                    .sub(cyclicPosition(parent, point, yaw, phase - h)).mul(8)
-                    .sub(cyclicPosition(parent, point, yaw, phase + 2 * h))
-                    .add(cyclicPosition(parent, point, yaw, phase - 2 * h)).mul(rate / (12 * h));
+                var velocity = omega.cross(cyclicPosition(frame, point, phase));
+                var difference = cyclicPosition(frame, point, phase + h)
+                    .sub(cyclicPosition(frame, point, phase - h)).mul(8)
+                    .sub(cyclicPosition(frame, point, phase + 2 * h))
+                    .add(cyclicPosition(frame, point, phase - 2 * h)).mul(rate / (12 * h));
                 assertEquals(0, velocity.distance(difference), 1e-6, "phase=" + phase + ", rpm=" + rpm);
             }
         }
     }
 
-    private static Vector3d cyclicPosition(Quaterniond parent, Vector3d point, double yaw, double phase) {
+    private static Vector3d cyclicPosition(Quaterniond frame, Vector3d point, double phase) {
         double pitch = 5 + 15 * Math.cos(phase) + 8 * Math.sin(phase);
-        return RotorKinematics.orientation(parent, phase + yaw, pitch).transform(new Vector3d(point));
+        return RotorKinematics.orientation(frame, phase, pitch).transform(new Vector3d(point));
     }
 
     @Test void bladeAlwaysPointsOutwardsWithParentRotationAndPitch() {

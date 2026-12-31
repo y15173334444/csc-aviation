@@ -13,8 +13,8 @@ import java.util.List;
 import java.util.function.IntConsumer;
 
 /**
- * 俯视安装图，箭头朝上。显示安装角而非实时转角，停机或高速时都可准确选取。
- * Top view with the indicator pointing up. Static mount positions stay clickable at any RPM.
+ * 从箭头端看向输入端，图中箭头朝上。显示安装角，停机或高速时都可准确选取。
+ * Look from the cap toward the input with the arrow up. Static mounts stay clickable at any RPM.
  */
 final class BladeSelector extends AbstractWidget {
     private record Mark(int dx, int dy, int color, String number) {}

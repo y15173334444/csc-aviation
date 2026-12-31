@@ -12,15 +12,19 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import io.github.y15173334444.csc_aviation.Aviation;
+import io.github.y15173334444.csc_aviation.block.CyclicRotorBlock;
 import io.github.y15173334444.csc_aviation.block.CyclicRotorBlockEntity;
+import io.github.y15173334444.csc_aviation.block.RotorMount;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtUtils;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
@@ -29,7 +33,10 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3d;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.Mirror;
+import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -148,6 +155,111 @@ public final class RotorGameTests {
             test.setBlock(HUB.below(2), Blocks.AIR);
             test.runAfterDelay(4, () -> {
                 test.assertTrue(hub.getSpeed() == 0 && shaft.getSpeed() == 0, "disconnected input stops");
+                test.succeed();
+            });
+        });
+    }
+
+    @GameTest(template = "rotor_empty")
+    public static void savedRotorOrientation(GameTestHelper test) {
+        for (var block : new Block[] { Aviation.CYCLIC_ROTOR.get(),
+            Aviation.COAXIAL_ROTOR.get(), Aviation.COAXIAL_ROTOR_TOP.get() }) {
+            for (var facing : Direction.Plane.HORIZONTAL) {
+                var upright = block.defaultBlockState().setValue(CyclicRotorBlock.FACING, facing);
+                var legacy = NbtUtils.writeBlockState(upright);
+                legacy.getCompound("Properties").remove("horizontal");
+                var restored = NbtUtils.readBlockState(BuiltInRegistries.BLOCK.asLookup(), legacy);
+                test.assertTrue(RotorMount.outward(restored) == Direction.UP && RotorMount.arrow(restored) == facing,
+                    "legacy upright state must keep its arrow");
+                var wall = upright.setValue(CyclicRotorBlock.HORIZONTAL, true);
+                var saved = NbtUtils.readBlockState(BuiltInRegistries.BLOCK.asLookup(), NbtUtils.writeBlockState(wall));
+                for (var rotation : Rotation.values()) {
+                    var turned = saved.rotate(rotation);
+                    test.assertTrue(RotorMount.outward(turned) == rotation.rotate(facing)
+                        && RotorMount.arrow(turned) == Direction.UP, "rotate the axis, keep the arrow up");
+                }
+                for (var mirror : Mirror.values()) {
+                    var mirrored = saved.mirror(mirror);
+                    test.assertTrue(RotorMount.outward(mirrored) == mirror.mirror(facing)
+                        && RotorMount.arrow(mirrored) == Direction.UP, "mirror the axis, keep the arrow up");
+                }
+            }
+        }
+        test.succeed();
+    }
+
+    @GameTest(template = "rotor_empty")
+    public static void horizontalSingleDrive(GameTestHelper test) {
+        checkWallDrives(test, false);
+    }
+
+    @GameTest(template = "rotor_empty")
+    public static void horizontalCoaxialDrive(GameTestHelper test) {
+        checkWallDrives(test, true);
+    }
+
+    // 四条独立动力链同时放置。玩家视线垂直，确保由轴面决定方向。
+    // Build four independent drive trains while looking down to rule out view-based alignment.
+    private static void checkWallDrives(GameTestHelper test, boolean coaxial) {
+        var level = test.getLevel();
+        var player = test.makeMockPlayer(GameType.SURVIVAL);
+        player.setXRot(90);
+        var hand = InteractionHand.MAIN_HAND;
+        var item = coaxial ? Aviation.COAXIAL_ROTOR_ITEM.get() : Aviation.CYCLIC_ROTOR_ITEM.get();
+        var shaft = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("create:shaft"));
+        var motor = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("create:creative_motor"));
+        for (var outward : Direction.Plane.HORIZONTAL) {
+            var location = HUB.relative(outward, 4);
+            var pos = test.absolutePos(location);
+            var rear = outward.getOpposite();
+            var input = pos.relative(rear);
+            level.setBlock(input, shaft.defaultBlockState().setValue(BlockStateProperties.AXIS, outward.getAxis()), 3);
+            var contact = Vec3.atCenterOf(pos).relative(rear, .5);
+            var hit = new BlockHitResult(contact, outward, input, false);
+            player.setItemInHand(hand, new ItemStack(item));
+            test.assertTrue(item.place(new BlockPlaceContext(player, hand, player.getMainHandItem(), hit)).consumesAction(),
+                "place on the " + outward + " shaft end");
+            var hub = (CyclicRotorBlockEntity) level.getBlockEntity(pos);
+            var state = level.getBlockState(pos);
+            var block = (CyclicRotorBlock) state.getBlock();
+            test.assertTrue(hub != null && hub.intact() && hub.isCoaxial() == coaxial
+                && RotorMount.outward(state) == outward && RotorMount.arrow(state) == Direction.UP
+                && block.getRotationAxis(state) == outward.getAxis(), "aligned hub " + outward);
+            for (var face : Direction.values()) {
+                test.assertTrue(block.hasShaftTowards(level, pos, state, face) == (face == rear),
+                    "power only on the rear " + rear);
+                test.assertTrue(block.getRotatedBlockState(state, face) == state, "wall arrow is fixed");
+            }
+            var rearHit = new BlockHitResult(contact, rear, pos, false);
+            for (var id : new String[]{"cogwheel", "large_cogwheel", "shaft"}) {
+                level.removeBlock(input, false);
+                var part = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("create:" + id));
+                player.setItemInHand(hand, new ItemStack(part));
+                test.useBlock(location, player, rearHit);
+                var placed = level.getBlockState(input);
+                test.assertTrue(placed.is(part) && placed.getValue(BlockStateProperties.AXIS) == outward.getAxis()
+                    && player.getMainHandItem().isEmpty(), id + " snaps to " + rear);
+            }
+            level.setBlock(pos.relative(rear, 2), motor.defaultBlockState().setValue(BlockStateProperties.FACING, outward), 3);
+        }
+        test.runAfterDelay(12, () -> {
+            for (var outward : Direction.Plane.HORIZONTAL) {
+                var pos = test.absolutePos(HUB.relative(outward, 4));
+                var hub = (CyclicRotorBlockEntity) level.getBlockEntity(pos);
+                var source = pos.relative(outward, -2);
+                var target = coaxial ? pos.relative(outward) : pos;
+                hub.setRemoteEnabled(true);
+                var command = new YawCommand(level, source, target.getX() + " " + target.getY() + " " + target.getZ());
+                var output = CyclicPitchNodes.behavior().evaluate(command).outputs();
+                test.assertTrue(hub.getSpeed() != 0 && output[0] == (coaxial ? 90 : 100)
+                    && (!coaxial || hub.actualRpm(1) == -110), "drive from rear, address via cap " + outward);
+                level.removeBlock(source, false);
+            }
+            test.runAfterDelay(4, () -> {
+                for (var outward : Direction.Plane.HORIZONTAL) {
+                    var hub = (CyclicRotorBlockEntity) level.getBlockEntity(test.absolutePos(HUB.relative(outward, 4)));
+                    test.assertTrue(hub.getSpeed() == 0 && hub.actualRpm() == 0, "disconnect " + outward);
+                }
                 test.succeed();
             });
         });

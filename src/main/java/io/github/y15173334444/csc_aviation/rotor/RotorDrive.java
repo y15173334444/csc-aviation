@@ -3,8 +3,8 @@ package io.github.y15173334444.csc_aviation.rotor;
 import net.minecraft.core.BlockPos;
 
 /**
- * 只有底轴提供动力。自持图优先于外部控制，远端失联自动停车。
- * Bottom-shaft drive. Local graph commands take priority and remote commands expire.
+ * 只有背面的输入轴提供动力。自持图优先于外部控制，远端失联自动停车。
+ * Power enters at the rear. Local graph commands take priority and remote commands expire.
  */
 public final class RotorDrive {
     public static final float BASE_STRESS = 4f;
@@ -70,12 +70,12 @@ public final class RotorDrive {
         localWritten = false;
     }
 
-    public float actualRpm(boolean bottomConnected, float input, boolean overstressed) {
-        return actualRpm(0, bottomConnected, input, overstressed);
+    public float actualRpm(boolean inputConnected, float input, boolean overstressed) {
+        return actualRpm(0, inputConnected, input, overstressed);
     }
 
-    public float actualRpm(int layer, boolean bottomConnected, float input, boolean overstressed) {
-        return bottomConnected && !overstressed && Float.isFinite(input) && input != 0f
+    public float actualRpm(int layer, boolean inputConnected, float input, boolean overstressed) {
+        return inputConnected && !overstressed && Float.isFinite(input) && input != 0f
             ? control(layer).targetRpm() : 0f;
     }
 

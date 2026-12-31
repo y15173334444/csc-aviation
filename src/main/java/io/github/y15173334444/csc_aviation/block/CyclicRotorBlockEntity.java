@@ -33,8 +33,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 底轴向独立的变速旋翼供能。控制量来自服务端图，每个物理子步读取实际转速。
- * The lower shaft powers an independent variable-speed rotor. Server graphs command it,
+ * 输入轴向独立的变速旋翼供能。控制量来自服务端图，每个物理子步读取实际转速。
+ * The input shaft powers an independent variable-speed rotor. Server graphs command it,
  * and each Sable substep samples the effective speed.
  */
 public class CyclicRotorBlockEntity extends KineticBlockEntity implements BlockEntitySubLevelActor {
@@ -132,14 +132,13 @@ public class CyclicRotorBlockEntity extends KineticBlockEntity implements BlockE
     public boolean isCoaxial() { return coaxial; }
     public boolean intact() {
         if (!coaxial) return true;
-        if (level == null || !level.hasChunkAt(worldPosition.above())) return false;
-        var top = level.getBlockState(worldPosition.above());
-        return top.is(Aviation.COAXIAL_ROTOR_TOP.get())
-            && top.getValue(CyclicRotorBlock.FACING) == getBlockState().getValue(CyclicRotorBlock.FACING);
+        var other = worldPosition.relative(RotorMount.outward(getBlockState()));
+        return level != null && level.hasChunkAt(other)
+            && CoaxialRotorBlock.matches(getBlockState(), level.getBlockState(other));
     }
 
-    /** 双层轴距大于一格方形桨叶的扫掠对角线。 / Disk spacing exceeds a full blade block's diagonal. */
-    public double rotorHeight(int layer) {
+    /** 从动力面沿轴量到各层桨盘的距离。 / Axial distance from the input face to each disk. */
+    public double diskDistanceFromInput(int layer) {
         return coaxial ? .25 + 1.5 * layer : .5;
     }
     public RotorBaseManager bases() { return bases; }
@@ -165,8 +164,9 @@ public class CyclicRotorBlockEntity extends KineticBlockEntity implements BlockE
     }
 
     public float actualRpm(int layer) {
-        return drive.actualRpm(layer, hasNetwork() && hasSource() && worldPosition.below().equals(source) && intact(),
-            getSpeed(), isOverStressed());
+        boolean connected = hasNetwork() && hasSource()
+            && worldPosition.relative(RotorMount.outward(getBlockState()).getOpposite()).equals(source) && intact();
+        return drive.actualRpm(layer, connected, getSpeed(), isOverStressed());
     }
 
     public float representativePitch() {
