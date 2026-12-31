@@ -53,13 +53,12 @@ import java.util.Set;
 import java.util.function.BooleanSupplier;
 
 /**
- * 旋翼核心方块（⑦）：底部 = Create 真实传动接口，顶部 = 方向指示，其余面为贴图。
+ * 旋翼核心方块（⑦）。背面接 Create 动力，端盖标出变距方向。
  * 本体是图宿主（右键打开周期变距图）与内置变速的载体（逻辑在
  * {@link CyclicRotorBlockEntity}）。
  *
- * <p>The rotor hub block (⑦): the bottom face is the real Create kinetic interface, the
- * top face is the direction indicator, the other faces are wrapped in
- * textures. The block hosts the cyclic-pitch graph (right-click opens it) and the built-in
+ * <p>The rotor hub block (⑦) takes Create power at the rear and indicates cyclic direction
+ * on its cap. The block hosts the cyclic-pitch graph (right-click opens it) and the built-in
  * variable gearbox (logic in {@link CyclicRotorBlockEntity}).</p>
  */
 @EventBusSubscriber(modid = Aviation.MOD_ID)
@@ -69,10 +68,13 @@ public class CyclicRotorBlock extends KineticBlock implements IBE<CyclicRotorBlo
     // Server removals call onRemove synchronously. Guard by BE identity so other hubs can break too.
     private final Set<CyclicRotorBlockEntity> settling = Collections.newSetFromMap(new IdentityHashMap<>());
 
-    /** 水平朝向（顶部方向指示的朝向）。/ the horizontal facing (the top direction indicator). */
+    /** 竖装时为箭头，横装时为轴向。 / Arrow for upright hubs, outward axis for horizontal hubs. */
     public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
 
-    /** 底轴供能且实际转动时点亮。 / Lit while the powered rotor is turning. */
+    /** 未写入该属性的旧存档仍竖装。 / Saves without this property retain upright placement. */
+    public static final BooleanProperty HORIZONTAL = BooleanProperty.create("horizontal");
+
+    /** 输入轴供能且实际转动时点亮。 / Lit while the powered rotor is turning. */
     public static final BooleanProperty ACTIVE = BooleanProperty.create("active");
 
     /**
@@ -83,6 +85,7 @@ public class CyclicRotorBlock extends KineticBlock implements IBE<CyclicRotorBlo
         super(properties);
         registerDefaultState(defaultBlockState()
             .setValue(FACING, Direction.NORTH)
+            .setValue(HORIZONTAL, false)
             .setValue(ACTIVE, false));
     }
 
@@ -99,39 +102,52 @@ public class CyclicRotorBlock extends KineticBlock implements IBE<CyclicRotorBlo
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(FACING, ACTIVE);
+        builder.add(FACING, HORIZONTAL, ACTIVE);
         super.createBlockStateDefinition(builder);
     }
 
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context) {
+        Direction face = context.getClickedFace();
+        boolean horizontal = face.getAxis().isHorizontal();
         return defaultBlockState()
-            .setValue(FACING, context.getHorizontalDirection().getOpposite())
-            .setValue(ACTIVE, false);
+            .setValue(HORIZONTAL, horizontal)
+            .setValue(FACING, horizontal ? face : context.getHorizontalDirection().getOpposite());
     }
 
     @Override
     public BlockState rotate(BlockState state, Rotation rot) {
-        return state.setValue(FACING, rot.rotate(state.getValue(FACING)));
+        return RotorMount.rotate(state, rot);
     }
 
     @Override
     public BlockState mirror(BlockState state, Mirror mirror) {
-        return state.rotate(mirror.getRotation(state.getValue(FACING)));
+        return RotorMount.mirror(state, mirror);
     }
 
-    // ── Create 动力接口：底面接轴，顶部只指向/ Create kinetic
-    //    interface: bottom input only, with a direction indicator on top ──
+    @Override
+    public BlockState getRotatedBlockState(BlockState state, Direction targetedFace) {
+        // 横装后固定朝上，扳手不能将共轴第二格转入相邻方块。
+        // Keep the wall arrow upright. Wrenching must never swing the casing into a neighbor.
+        return state.getValue(HORIZONTAL) ? state : super.getRotatedBlockState(state, targetedFace);
+    }
+
+    // ── Create 动力接口：仅背面接轴 / Create kinetic input on the rear face only ──
 
     @Override
     public Direction.Axis getRotationAxis(BlockState state) {
-        return Direction.Axis.Y;
+        return RotorMount.outward(state).getAxis();
+    }
+
+    @Override
+    protected boolean areStatesKineticallyEquivalent(BlockState first, BlockState second) {
+        return first.is(second.getBlock()) && RotorMount.outward(first) == RotorMount.outward(second);
     }
 
     @Override
     public boolean hasShaftTowards(net.minecraft.world.level.LevelReader world, BlockPos pos,
                                    BlockState state, Direction face) {
-        return face == Direction.DOWN;
+        return face == RotorMount.outward(state).getOpposite();
     }
 
     // ── 图宿主：右键打开自持图（客户端）/ graph host: right-click opens the self graph ──
@@ -139,7 +155,7 @@ public class CyclicRotorBlock extends KineticBlock implements IBE<CyclicRotorBlo
     @Override
     protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
                                                Player player, InteractionHand hand, BlockHitResult hit) {
-        // 底面放置先交给物品，Create 会按轴面自动对齐。默认交互会先开图并吃掉点击。
+        // 输入面放置先交给物品，Create 会按轴面自动对齐。默认交互会先开图并吃掉点击。
         // Let Create align placements against the shaft. The default interaction would open the graph first.
         ItemStack placement = hand == InteractionHand.MAIN_HAND && stack.isEmpty() ? player.getOffhandItem() : stack;
         if (placement.getItem() instanceof BlockItem && hasShaftTowards(level, pos, state, hit.getDirection()))

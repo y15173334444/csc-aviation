@@ -1,6 +1,7 @@
 package io.github.y15173334444.csc_aviation.client;
 
 import io.github.y15173334444.csc_aviation.Aviation;
+import io.github.y15173334444.csc_aviation.block.CyclicRotorBlock;
 import io.github.y15173334444.csc_aviation.block.CyclicRotorBlockEntity;
 import io.github.y15173334444.csc_aviation.network.RotorActionPacket;
 import io.github.y15173334444.csc_aviation.rotor.BladeBase;
@@ -106,7 +107,10 @@ public final class AviationClient {
             ui.separator();
             int disk = layer;
             if (coaxial) {
-                ui.button(label(disk == 0 ? "lower" : "upper"), () -> {
+                String diskLabel = disk == 0 ? "lower" : "upper";
+                if (hub.getBlockState().getValue(CyclicRotorBlock.HORIZONTAL))
+                    diskLabel = disk == 0 ? "input_disk" : "outer_disk";
+                ui.button(label(diskLabel), () -> {
                     layer = 1 - disk;
                     selected = 0;
                 });

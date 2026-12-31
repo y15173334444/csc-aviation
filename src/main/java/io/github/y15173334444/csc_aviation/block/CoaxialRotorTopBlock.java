@@ -25,29 +25,33 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.BlockHitResult;
 
+import static io.github.y15173334444.csc_aviation.block.CoaxialRotorBlock.matches;
+import static io.github.y15173334444.csc_aviation.block.CoaxialRotorBlock.paired;
 import static io.github.y15173334444.csc_aviation.block.CyclicRotorBlock.FACING;
+import static io.github.y15173334444.csc_aviation.block.CyclicRotorBlock.HORIZONTAL;
 import static io.github.y15173334444.csc_aviation.block.CyclicRotorBlock.denied;
+import static io.github.y15173334444.csc_aviation.block.RotorMount.outward;
 
-/** 共轴上层无轴、无独立实体、无战利品。 / No upper shaft, block entity or independent loot. */
+/** 共轴外端无轴、无独立实体、无战利品。 / No outer shaft, block entity or independent loot. */
 public final class CoaxialRotorTopBlock extends Block implements IWrenchable, SpecialBlockItemRequirement {
     public CoaxialRotorTopBlock(Properties properties) {
         super(properties);
-        registerDefaultState(defaultBlockState().setValue(FACING, Direction.NORTH));
+        registerDefaultState(defaultBlockState().setValue(FACING, Direction.NORTH).setValue(HORIZONTAL, false));
     }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(FACING);
+        builder.add(FACING, HORIZONTAL);
     }
 
     @Override
     public BlockState rotate(BlockState state, Rotation rotation) {
-        return state.setValue(FACING, rotation.rotate(state.getValue(FACING)));
+        return RotorMount.rotate(state, rotation);
     }
 
     @Override
     public BlockState mirror(BlockState state, Mirror mirror) {
-        return state.rotate(mirror.getRotation(state.getValue(FACING)));
+        return RotorMount.mirror(state, mirror);
     }
 
     @Override
@@ -65,33 +69,36 @@ public final class CoaxialRotorTopBlock extends Block implements IWrenchable, Sp
     @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos,
                                                Player player, BlockHitResult hit) {
-        BlockPos below = pos.below();
-        BlockState lower = level.getBlockState(below);
-        return lower.is(Aviation.COAXIAL_ROTOR.get())
-            ? Aviation.COAXIAL_ROTOR.get().useWithoutItem(lower, level, below, player, hit.withPosition(below))
+        BlockPos input = pos.relative(outward(state), -1);
+        if (!level.hasChunkAt(input)) return InteractionResult.PASS;
+        BlockState lower = level.getBlockState(input);
+        return matches(lower, state)
+            ? Aviation.COAXIAL_ROTOR.get().useWithoutItem(lower, level, input, player, hit.withPosition(input))
             : InteractionResult.PASS;
     }
 
     @Override
     public InteractionResult onWrenched(BlockState state, UseOnContext context) {
         Level level = context.getLevel();
-        BlockPos below = context.getClickedPos().below();
-        BlockState lower = level.getBlockState(below);
-        if (!lower.is(Aviation.COAXIAL_ROTOR.get())) return InteractionResult.PASS;
-        var hit = new BlockHitResult(context.getClickLocation().add(0, -1, 0), context.getClickedFace(),
-            below, context.isInside());
+        BlockPos input = context.getClickedPos().relative(outward(state), -1);
+        if (!level.hasChunkAt(input)) return InteractionResult.PASS;
+        BlockState lower = level.getBlockState(input);
+        if (!matches(lower, state)) return InteractionResult.PASS;
+        var hit = new BlockHitResult(context.getClickLocation().relative(outward(state), -1),
+            context.getClickedFace(), input, context.isInside());
         return Aviation.COAXIAL_ROTOR.get().onWrenched(lower, new UseOnContext(level, context.getPlayer(),
             context.getHand(), context.getItemInHand(), hit));
     }
 
     private boolean remove(ServerLevel level, BlockPos pos, Player player, Removal path) {
-        BlockPos below = pos.below();
         if (path == Removal.WRENCH && denied(level, pos, player)) return false;
-        if (!level.getBlockState(pos).is(this)) return false;
-        if (!level.getBlockState(below).is(Aviation.COAXIAL_ROTOR.get()))
-            return level.destroyBlock(pos, false);
-        if (!(level.getBlockEntity(below) instanceof CyclicRotorBlockEntity hub)
-            || player != null && denied(level, below, player) || !level.getBlockState(pos).is(this)) return false;
+        var state = level.getBlockState(pos);
+        if (!state.is(this)) return false;
+        BlockPos input = pos.relative(outward(state), -1);
+        if (!level.hasChunkAt(input)) return false;
+        if (!paired(level.getBlockState(input), state)) return level.destroyBlock(pos, false);
+        if (!(level.getBlockEntity(input) instanceof CyclicRotorBlockEntity hub)
+            || player != null && denied(level, input, player) || level.getBlockState(pos) != state) return false;
         return CyclicRotorBlock.removeLinked(level, hub, player, path, pos);
     }
 
@@ -118,8 +125,8 @@ public final class CoaxialRotorTopBlock extends Block implements IWrenchable, Sp
     @Override
     protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState old, boolean moving) {
         if (moving || !(level instanceof ServerLevel server) || server.restoringBlockSnapshots) return;
-        var lower = server.getBlockState(pos.below());
-        if (!lower.is(Aviation.COAXIAL_ROTOR.get()) || lower.getValue(FACING) != state.getValue(FACING))
+        BlockPos input = pos.relative(outward(state), -1);
+        if (!server.hasChunkAt(input) || !matches(server.getBlockState(input), state))
             server.scheduleTick(pos, this, 1);
     }
 
@@ -127,8 +134,13 @@ public final class CoaxialRotorTopBlock extends Block implements IWrenchable, Sp
     // A template can write the casing first. Validate it only after the full batch.
     @Override
     protected void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
-        BlockState lower = level.getBlockState(pos.below());
-        if (!lower.is(Aviation.COAXIAL_ROTOR.get())) level.removeBlock(pos, false);
+        BlockPos input = pos.relative(outward(state), -1);
+        if (!level.hasChunkAt(input)) {
+            level.scheduleTick(pos, this, 20);
+            return;
+        }
+        BlockState lower = level.getBlockState(input);
+        if (!paired(lower, state)) level.removeBlock(pos, false);
         else if (lower.getValue(FACING) != state.getValue(FACING))
             level.setBlock(pos, state.setValue(FACING, lower.getValue(FACING)), UPDATE_CLIENTS);
     }
@@ -138,8 +150,9 @@ public final class CoaxialRotorTopBlock extends Block implements IWrenchable, Sp
         super.onRemove(state, level, pos, next, moving);
         // 强制替换已写入，等待下一刻再拆下层。移动、回滚及正常整体拆除不触发。
         // Let forced replacements finish. Ignore moves, snapshot rollback and paired removal.
-        if (!moving && !next.is(this) && level instanceof ServerLevel server && !server.restoringBlockSnapshots
-            && server.getBlockState(pos.below()).is(Aviation.COAXIAL_ROTOR.get()))
-            server.scheduleTick(pos.below(), Aviation.COAXIAL_ROTOR.get(), 1);
+        if (moving || !(level instanceof ServerLevel server) || server.restoringBlockSnapshots
+            || next.is(this) && outward(state) == outward(next)) return;
+        BlockPos input = pos.relative(outward(state), -1);
+        if (paired(server.getBlockState(input), state)) server.scheduleTick(input, Aviation.COAXIAL_ROTOR.get(), 1);
     }
 }

@@ -1,7 +1,7 @@
 {
   "itemGroup.csc_aviation": "机械动力：蓝图计算机 — 航空",
   "block.csc_aviation.cyclic_rotor": "周期变距旋翼核心",
-  "block.csc_aviation.cyclic_rotor.top_hint": "顶部指示旋翼方向",
+  "block.csc_aviation.cyclic_rotor.top_hint": "横向放置时端面箭头朝上",
   "gui.csc_aviation.rotor.title": "旋翼核心",
   "gui.csc_aviation.rotor.unavailable": "旋翼核心 — 不可用",
   "gui.csc_aviation.rotor.count": "物理叶片底座数量",
@@ -28,7 +28,9 @@
   "gui.csc_aviation.rotor.count_per_layer": "每层底座数量",
   "gui.csc_aviation.rotor.lower": "下层桨盘 · 切换到上层 ↑",
   "gui.csc_aviation.rotor.upper": "上层桨盘 · 切换到下层 ↓",
+  "gui.csc_aviation.rotor.input_disk": "输入端桨盘 · 切换到外端",
+  "gui.csc_aviation.rotor.outer_disk": "外端桨盘 · 切换到输入端",
   "gui.csc_aviation.rotor.assemble_layer": "组装当前层",
   "gui.csc_aviation.rotor.retract_layer": "收起当前层",
-  "gui.csc_aviation.rotor.delete_pair": "删除上下第 %s 对底座"
+  "gui.csc_aviation.rotor.delete_pair": "删除第 %s 对底座"
 }

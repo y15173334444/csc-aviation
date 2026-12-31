@@ -13,9 +13,8 @@ import dev.ryanhcode.sable.sublevel.SubLevel;
 import dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason;
 import io.github.y15173334444.csc_aviation.Aviation;
 import io.github.y15173334444.csc_aviation.block.CyclicRotorBlockEntity;
-import io.github.y15173334444.csc_aviation.block.CyclicRotorBlock;
+import io.github.y15173334444.csc_aviation.block.RotorMount;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.LevelReader;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -161,23 +160,17 @@ public final class RotorPhysics {
         }
     }
 
-    /** 朝北时保留旧存档的零相位。 / North retains the original phase convention. */
-    private static double yaw(CyclicRotorBlockEntity hub) {
-        Direction facing = hub.getBlockState().getValue(CyclicRotorBlock.FACING);
-        return switch (facing) {
-            case EAST -> Math.PI / 2;
-            case SOUTH -> Math.PI;
-            case WEST -> -Math.PI / 2;
-            default -> 0;
-        };
+    static Vector3d axis(CyclicRotorBlockEntity hub) {
+        return JOMLConversion.atLowerCornerOf(RotorMount.outward(hub.getBlockState()).getNormal());
     }
 
     static Vector3d center(CyclicRotorBlockEntity hub) {
         return center(hub, 0);
     }
 
-    static Vector3d center(CyclicRotorBlockEntity hub, int layer) {
-        return JOMLConversion.atCenterOf(hub.getBlockPos()).add(0, hub.rotorHeight(layer) - .5, 0);
+    /** 各层轴心在核心所在地块中的位置。 / Disk center in the hub's plot coordinates. */
+    public static Vector3d center(CyclicRotorBlockEntity hub, int layer) {
+        return JOMLConversion.atCenterOf(hub.getBlockPos()).fma(hub.diskDistanceFromInput(layer) - .5, axis(hub));
     }
 
     // 差动时两层转角不再互为相反数。 / Differential RPM lets the two phases drift independently.
@@ -194,17 +187,19 @@ public final class RotorPhysics {
     public static Pose3d initialPose(CyclicRotorBlockEntity hub, BladeBase base) {
         var parent = SableCompanion.INSTANCE.getContaining(hub.getLevel(), hub.getBlockPos());
         double phase = phase(hub, base);
-        double azimuth = phase + yaw(hub);
+        var mount = RotorMount.rotation(hub.getBlockState());
         double radius = CyclicPitchMath.mountRadius(hub.baseCount());
-        var local = center(hub, base.layer).add(RotorKinematics.radial(azimuth, radius));
+        // 方位角与变距始终以箭头为前，再将整个桨盘变换到母体和世界。
+        // Sample azimuth and pitch in the arrow frame, then map the disk into the carrier and world.
+        var local = center(hub, base.layer).add(RotorKinematics.radial(phase, radius).rotate(mount));
         var result = new Pose3d();
         if (parent == null) result.position().set(local);
         else {
             parent.logicalPose().transformPosition(local, result.position());
             result.orientation().set(parent.logicalPose().orientation());
         }
-        result.orientation().set(RotorKinematics.orientation(result.orientation(), azimuth,
-            hub.control(base.layer).pitchAt(phase)));
+        var frame = result.orientation().mul(mount);
+        result.orientation().set(RotorKinematics.orientation(frame, phase, hub.control(base.layer).pitchAt(phase)));
         return result;
     }
 

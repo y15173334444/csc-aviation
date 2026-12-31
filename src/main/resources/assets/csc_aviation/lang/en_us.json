@@ -1,7 +1,7 @@
 {
   "itemGroup.csc_aviation": "CSC: Aviation",
   "block.csc_aviation.cyclic_rotor": "Cyclic Pitch Rotor Hub",
-  "block.csc_aviation.cyclic_rotor.top_hint": "Top indicates the rotor direction",
+  "block.csc_aviation.cyclic_rotor.top_hint": "The arrow points up when mounted horizontally",
   "gui.csc_aviation.rotor.title": "Rotor Hub",
   "gui.csc_aviation.rotor.unavailable": "Rotor Hub — n/a",
   "gui.csc_aviation.rotor.count": "Blade bases",
@@ -28,6 +28,8 @@
   "gui.csc_aviation.rotor.count_per_layer": "Blades per disk",
   "gui.csc_aviation.rotor.lower": "Lower disk · Show upper ↑",
   "gui.csc_aviation.rotor.upper": "Upper disk · Show lower ↓",
+  "gui.csc_aviation.rotor.input_disk": "Input disk · Show outer",
+  "gui.csc_aviation.rotor.outer_disk": "Outer disk · Show input",
   "gui.csc_aviation.rotor.assemble_layer": "Assemble this disk",
   "gui.csc_aviation.rotor.retract_layer": "Retract this disk",
   "gui.csc_aviation.rotor.delete_pair": "Delete mount pair %s"

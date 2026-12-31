@@ -8,6 +8,7 @@ import dev.ryanhcode.sable.companion.SableCompanion;
 import dev.ryanhcode.sable.sublevel.ClientSubLevel;
 import io.github.y15173334444.csc_aviation.Aviation;
 import io.github.y15173334444.csc_aviation.block.CyclicRotorBlockEntity;
+import io.github.y15173334444.csc_aviation.block.RotorMount;
 import io.github.y15173334444.csc_aviation.rotor.RotorPhysics;
 import net.createmod.catnip.render.CachedBuffers;
 import net.minecraft.client.Minecraft;
@@ -16,7 +17,6 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.resources.model.ModelResourceLocation;
-import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.client.model.data.ModelData;
@@ -49,9 +49,12 @@ final class RotorArmRenderer implements BlockEntityRenderer<CyclicRotorBlockEnti
         // Match the input shaft's speed and phase even at zero throttle or with all blades retracted.
         var state = hub.getBlockState();
         var solid = buffers.getBuffer(RenderType.solid());
-        var shaft = CachedBuffers.partialFacing(AllPartialModels.SHAFT_HALF, state, Direction.DOWN);
+        var outward = RotorMount.outward(state);
+        // 半轴原模型指向 +Z，压环位于 -Y 端。 / The half shaft points along +Z and the collar sits at -Y.
+        var shaft = CachedBuffers.partialFacing(AllPartialModels.SHAFT_HALF, state, outward.getOpposite());
+        var collar = CachedBuffers.partialFacingVertical(COLLAR, state, outward);
         KineticBlockEntityRenderer.renderRotatingBuffer(hub, shaft, stack, solid, light);
-        KineticBlockEntityRenderer.renderRotatingBuffer(hub, CachedBuffers.partial(COLLAR, state), stack, solid, light);
+        KineticBlockEntityRenderer.renderRotatingBuffer(hub, collar, stack, solid, light);
 
         var mc = Minecraft.getInstance();
         if (level != mc.level) return;
@@ -59,6 +62,7 @@ final class RotorArmRenderer implements BlockEntityRenderer<CyclicRotorBlockEnti
         if (model == mc.getModelManager().getMissingModel()) return;
         var pos = hub.getBlockPos();
         var parent = SableCompanion.INSTANCE.getContaining(level, pos);
+        var frame = RotorMount.rotation(state);
         var type = RenderType.cutoutMipped();
         for (var base : hub.bases().bases()) {
             var anchor = base.renderRoot();
@@ -71,19 +75,21 @@ final class RotorArmRenderer implements BlockEntityRenderer<CyclicRotorBlockEnti
             var end = blade.renderPose(partialTick).transformPosition(RotorPhysics.plateCenter(anchor), new Vector3d());
             if (parent instanceof ClientSubLevel carrier)
                 end = carrier.renderPose(partialTick).transformPositionInverse(end, new Vector3d());
-            double height = hub.rotorHeight(base.layer);
-            end.sub(pos.getX() + .5, pos.getY() + height, pos.getZ() + .5);
+            // 在桨盘坐标中求角度，横装时连接臂经过正上方也不会翻转。
+            // Solve in disk coordinates so a horizontal rotor's arms stay aligned as they pass overhead.
+            var pivot = RotorPhysics.center(hub, base.layer);
+            frame.transformInverse(end.sub(pivot));
             double length = end.length();
             if (!Double.isFinite(length) || length <= INNER + OUTER || length > 4) continue;
             float yaw = (float) -Math.atan2(end.z, end.x);
             float elevation = (float) Math.atan2(end.y, Math.hypot(end.x, end.z));
             stack.pushPose();
-            stack.translate(.5, height, .5);
-            stack.mulPose(new Quaternionf().rotateY(yaw).rotateZ(elevation));
+            stack.translate(pivot.x - pos.getX(), pivot.y - pos.getY(), pivot.z - pos.getZ());
+            stack.mulPose(new Quaternionf(frame).rotateY(yaw).rotateZ(elevation));
             stack.translate(INNER, -.5, -.5);
             stack.scale((float) (length - INNER - OUTER), 1, 1);
             mc.getBlockRenderer().getModelRenderer().renderModel(stack.last(), buffers.getBuffer(type),
-                hub.getBlockState(), model, 1, 1, 1, light, overlay, ModelData.EMPTY, type);
+                state, model, 1, 1, 1, light, overlay, ModelData.EMPTY, type);
             stack.popPose();
         }
     }

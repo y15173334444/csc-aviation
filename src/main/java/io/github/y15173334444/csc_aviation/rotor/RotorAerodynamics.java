@@ -33,7 +33,7 @@ final class RotorAerodynamics {
 
     void collect(CyclicRotorBlockEntity hub, double dt, PhysicsPipeline pipeline) {
         var parent = carrier.logicalPose();
-        var axis = parent.orientation().transform(new Vector3d(0, 1, 0));
+        var axis = parent.orientation().transform(RotorPhysics.axis(hub));
         var origin = new Vector3d();
         int layer = -1;
         float rpm = 0;
