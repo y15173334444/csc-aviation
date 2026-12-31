@@ -23,34 +23,53 @@ import org.joml.Vector3d;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** 每层四桨、十六格白帆，底轴驱动。 / Free carrier with a bottom drive and sixteen sails per disk. */
+/** 每层四桨、十六格白帆，背轴驱动。 / Free carrier with a rear drive and sixteen sails per disk. */
 @GameTestHolder(Aviation.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class RotorAerodynamicsGameTests {
     private static final Logger LOGGER = LoggerFactory.getLogger("csc_aviation");
-    private record Rig(ServerSubLevel ship, CyclicRotorBlockEntity hub) {}
+    private record Rig(ServerSubLevel ship, CyclicRotorBlockEntity hub, Direction outward) {
+        Vector3d axis() {
+            return JOMLConversion.atLowerCornerOf(outward.getNormal());
+        }
+
+        Vector3d arrow() {
+            return outward == Direction.UP ? new Vector3d(-1, 0, 0) : new Vector3d(0, 1, 0);
+        }
+    }
 
     private static Rig assemble(GameTestHelper test, boolean sails) {
         return assemble(test, sails, false);
     }
 
     private static Rig assemble(GameTestHelper test, boolean sails, boolean coaxial) {
+        return assemble(test, sails, coaxial, Direction.UP);
+    }
+
+    private static Rig assemble(GameTestHelper test, boolean sails, boolean coaxial, Direction outward) {
         var level = test.getLevel();
+        boolean horizontal = outward.getAxis().isHorizontal();
+        Direction facing = horizontal ? outward : Direction.WEST;
         var pose = new Pose3d();
         pose.position().set(JOMLConversion.atCenterOf(test.absolutePos(new BlockPos(7, 3, 7)))).add(0, 45, 0);
         pose.orientation().rotateY(1.2);
+        // 共轴横放时将机身绕轴侧翻，让箭头方向的速度投影避开重力。
+        // Roll the horizontal coaxial rig so gravity has no component along its local arrow.
+        if (horizontal && coaxial) pose.orientation().rotateAxis(Math.PI / 2,
+            outward.getStepX(), 0, outward.getStepZ());
         var ship = (ServerSubLevel) SubLevelContainer.getContainer(level).allocateNewSubLevel(pose);
         var plot = ship.getPlot();
         var blocks = plot.getEmbeddedLevelAccessor();
-        test.assertTrue(BladeSnapshot.prepareChunks(level, plot, BlockPos.ZERO.below(),
-            new Vec3i(1, coaxial ? 3 : 2, 1)), "plot");
+        test.assertTrue(BladeSnapshot.prepareChunks(level, plot, new BlockPos(-1, -1, -1),
+            new Vec3i(3, 3, 3)), "plot");
         var motor = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("create:creative_motor"))
-            .defaultBlockState().setValue(BlockStateProperties.FACING, Direction.UP);
-        blocks.setBlock(BlockPos.ZERO.below(), motor, 3);
+            .defaultBlockState().setValue(BlockStateProperties.FACING, outward);
+        blocks.setBlock(BlockPos.ZERO.relative(outward.getOpposite()), motor, 3);
         var lower = coaxial ? Aviation.COAXIAL_ROTOR.get() : Aviation.CYCLIC_ROTOR.get();
-        blocks.setBlock(BlockPos.ZERO, lower.defaultBlockState().setValue(CyclicRotorBlock.FACING, Direction.WEST), 3);
-        if (coaxial) blocks.setBlock(BlockPos.ZERO.above(), Aviation.COAXIAL_ROTOR_TOP.get().defaultBlockState()
-            .setValue(CyclicRotorBlock.FACING, Direction.WEST), 3);
+        blocks.setBlock(BlockPos.ZERO, lower.defaultBlockState().setValue(CyclicRotorBlock.FACING, facing)
+            .setValue(CyclicRotorBlock.HORIZONTAL, horizontal), 3);
+        if (coaxial) blocks.setBlock(BlockPos.ZERO.relative(outward), Aviation.COAXIAL_ROTOR_TOP.get().defaultBlockState()
+            .setValue(CyclicRotorBlock.FACING, facing).setValue(CyclicRotorBlock.HORIZONTAL, horizontal), 3);
         var hub = (CyclicRotorBlockEntity) blocks.getBlockEntity(BlockPos.ZERO);
         test.assertTrue(hub.isCoaxial() == coaxial && hub.baseCount() == 4
             && hub.bases().bases().size() == (coaxial ? 8 : 4), "four mounts per disk");
@@ -65,7 +84,7 @@ public final class RotorAerodynamicsGameTests {
                 test.assertTrue(blade.getLiftProviders().size() == 4, "register four sail providers");
             }
         }
-        return new Rig(ship, hub);
+        return new Rig(ship, hub, outward);
     }
 
     @GameTest(template = "rotor_empty", batch = "rotor_lift")
@@ -110,42 +129,84 @@ public final class RotorAerodynamicsGameTests {
 
     @GameTest(template = "rotor_empty", batch = "rotor_forward")
     public static void stickUpFollowsHubArrow(GameTestHelper test) {
-        checkStick(test, 0, 1, 35, false, false);
+        checkStick(test, Direction.UP, 0, 1, false, false);
     }
 
     @GameTest(template = "rotor_empty", batch = "rotor_right_reverse")
     public static void reversePairStillMovesRight(GameTestHelper test) {
-        checkStick(test, 1, 0, -35, true, false);
+        checkStick(test, Direction.UP, 1, 0, true, false);
     }
 
     @GameTest(template = "rotor_empty", batch = "coaxial_forward")
     public static void coaxialStickUpFollowsHubArrow(GameTestHelper test) {
-        checkStick(test, 0, 1, 35, false, true);
+        checkStick(test, Direction.UP, 0, 1, false, true);
     }
 
     @GameTest(template = "rotor_empty", batch = "coaxial_reverse_right")
     public static void coaxialReverseStillMovesRight(GameTestHelper test) {
-        checkStick(test, 1, 0, -35, true, true);
+        checkStick(test, Direction.UP, 1, 0, true, true);
     }
 
-    private static void checkStick(GameTestHelper test, int x, int y, int pitch, boolean reverse, boolean coaxial) {
-        var rig = assemble(test, true, coaxial);
+    @GameTest(template = "rotor_empty", batch = "rotor_east")
+    public static void eastRotorThrust(GameTestHelper test) {
+        checkStick(test, Direction.EAST, 1, 0, false, false);
+    }
+
+    @GameTest(template = "rotor_empty", batch = "rotor_south")
+    public static void southRotorThrust(GameTestHelper test) {
+        checkStick(test, Direction.SOUTH, 1, 0, false, false);
+    }
+
+    @GameTest(template = "rotor_empty", batch = "rotor_west")
+    public static void westRotorThrust(GameTestHelper test) {
+        checkStick(test, Direction.WEST, 1, 0, false, false);
+    }
+
+    @GameTest(template = "rotor_empty", batch = "rotor_north")
+    public static void northRotorThrust(GameTestHelper test) {
+        checkStick(test, Direction.NORTH, 1, 0, false, false);
+    }
+
+    @GameTest(template = "rotor_empty", batch = "coaxial_east")
+    public static void eastCoaxialThrust(GameTestHelper test) {
+        checkStick(test, Direction.EAST, 0, 1, false, true);
+    }
+
+    @GameTest(template = "rotor_empty", batch = "coaxial_south")
+    public static void southCoaxialThrust(GameTestHelper test) {
+        checkStick(test, Direction.SOUTH, 0, 1, false, true);
+    }
+
+    @GameTest(template = "rotor_empty", batch = "coaxial_west")
+    public static void westCoaxialThrust(GameTestHelper test) {
+        checkStick(test, Direction.WEST, 0, 1, false, true);
+    }
+
+    @GameTest(template = "rotor_empty", batch = "coaxial_north")
+    public static void northCoaxialThrust(GameTestHelper test) {
+        checkStick(test, Direction.NORTH, 0, 1, false, true);
+    }
+
+    private static void checkStick(GameTestHelper test, Direction outward, int x, int y, boolean reverse,
+                                   boolean coaxial) {
+        var rig = assemble(test, true, coaxial, outward);
         var hub = rig.hub();
         var body = RigidBodyHandle.of(rig.ship());
+        int pitch = reverse ? -35 : 35;
         var command = new RotorControl(x, y, 10, pitch, 51.2f, 0, RotorControl.Mode.RPM, reverse);
         test.runAfterDelay(6, () -> {
-            // 先按顶面箭头取世界基向量。只测起步，避免把真实偏航算作杆向误差。
+            // 先按端盖箭头取世界基向量。只测起步，避免把真实偏航算作杆向误差。
             // Project the first response onto the initial hub axes, before reaction torque turns the hull.
-            var facing = hub.getBlockState().getValue(CyclicRotorBlock.FACING);
-            var forward = rig.ship().logicalPose().orientation()
-                .transform(new Vector3d(facing.getStepX(), 0, facing.getStepZ()));
-            var right = new Vector3d(-forward.z, 0, forward.x);
+            var hull = rig.ship().logicalPose().orientation();
+            var forward = hull.transform(rig.arrow());
+            var axis = hull.transform(rig.axis());
+            var right = forward.cross(axis, new Vector3d());
             var initial = body.getLinearVelocity(new Vector3d());
             hub.applyControl(command, hub.getBlockPos());
             test.assertTrue(hub.actualRpm(0) == command.targetRpm(), "powered rotor");
-            if (coaxial) test.runAfterDelay(1, () -> {
+            test.runAfterDelay(1, () -> {
                 hub.applyControl(command, hub.getBlockPos());
-                checkCoaxialPose(test, rig, command);
+                checkBladePose(test, rig, command);
             });
             test.runAfterDelay(2, () -> {
                 var dv = body.getLinearVelocity(new Vector3d()).sub(initial);
@@ -153,10 +214,15 @@ public final class RotorAerodynamicsGameTests {
                 double across = y * dv.dot(right) - x * dv.dot(forward);
                 if (coaxial) LOGGER.info("Coaxial stick=[{},{}] reverse={} along={} across={}",
                     x, y, reverse, along, across);
-                test.assertTrue(along > .01 && Math.abs(across) < along * .2,
-                    "stick response along=" + along + " across=" + across);
-                if (!coaxial) test.assertTrue(body.getAngularVelocity(new Vector3d()).y * command.targetRpm() > 0,
-                    "retain single-rotor yaw");
+                test.assertTrue(along > .01, "stick response along=" + along);
+                // 横装的另一杆向与重力平行。独立验证垂直于桨盘的推力。
+                // Gravity acts along the unused stick direction on side mounts. Check thrust separately.
+                if (outward == Direction.UP) test.assertTrue(Math.abs(across) < along * .2,
+                    "stick response across=" + across);
+                else test.assertTrue(dv.dot(axis) > .1, "outward thrust " + dv.dot(axis));
+                double spin = body.getAngularVelocity(new Vector3d()).dot(axis);
+                if (!coaxial) test.assertTrue(spin * command.targetRpm() > 0, "retain single-rotor yaw");
+                else test.assertTrue(Math.abs(spin) < .05, "balanced coaxial reaction " + spin);
                 var neutral = new RotorControl(0, 0, 10, pitch, 51.2f, 0, RotorControl.Mode.RPM, reverse);
                 hub.applyControl(neutral, hub.getBlockPos());
                 for (var base : hub.bases().bases())
@@ -169,12 +235,15 @@ public final class RotorAerodynamicsGameTests {
 
     // 第一拍直接测量 Sable 薄片的中面和 +Z 前缘，区分机头朝向、各层相位和几何桨距。
     // After one tick, measure each live plate's midplane and +Z edge independently of its pose builder.
-    private static void checkCoaxialPose(GameTestHelper test, Rig rig, RotorControl command) {
+    private static void checkBladePose(GameTestHelper test, Rig rig, RotorControl command) {
         var hub = rig.hub();
         var hull = rig.ship().logicalPose();
-        var up = hull.orientation().transform(new Vector3d(0, 1, 0));
+        var axis = rig.axis();
+        var forward = rig.arrow();
+        var right = forward.cross(axis, new Vector3d());
+        var worldAxis = hull.orientation().transform(axis, new Vector3d());
         var center = JOMLConversion.atCenterOf(hub.getBlockPos());
-        for (int layer = 0; layer < 2; layer++) {
+        for (int layer = 0; layer < (hub.isCoaxial() ? 2 : 1); layer++) {
             int sign = layer == 0 ? 1 : -1;
             double rpm = sign * command.targetRpm() - .2 * Math.abs(command.targetRpm()) * command.yawRpm();
             double turn = rpm * 2 * Math.PI / 60 / 20;
@@ -190,16 +259,16 @@ public final class RotorAerodynamicsGameTests {
                     RotorPhysics.plateCenter(blade.getPlot().getCenterBlock()), new Vector3d());
                 var local = hull.transformPositionInverse(world, new Vector3d()).sub(center);
                 double phase = turn + i * Math.PI / 2 + layer * Math.PI / 4;
-                // 机头朝西，零相位指北。 / The hub faces west, so phase zero points north.
-                var expected = new Vector3d(.9375 * Math.sin(phase), layer == 0 ? -.25 : 1.25,
-                    -.9375 * Math.cos(phase));
+                double offset = hub.isCoaxial() ? -.25 + 1.5 * layer : 0;
+                var expected = new Vector3d(axis).mul(offset)
+                    .fma(.9375 * Math.cos(phase), right).fma(-.9375 * Math.sin(phase), forward);
                 test.assertTrue(local.distance(expected) < 1e-4,
                     "plate " + layer + "/" + i + " expected " + expected + " got " + local);
                 double pitch = sign * command.basePitchDeg() - 10 * command.yawPitch()
                     + command.maxTiltDeg() * (command.x() * Math.sin(phase) + command.y() * Math.cos(phase));
                 var edge = blade.logicalPose().orientation().transform(new Vector3d(0, 0, 1));
-                test.assertTrue(Math.abs(up.dot(edge) - Math.sin(Math.toRadians(pitch))) < 1e-5,
-                    "plate " + layer + "/" + i + " expected pitch " + pitch + " got edge height " + up.dot(edge));
+                test.assertTrue(Math.abs(worldAxis.dot(edge) - Math.sin(Math.toRadians(pitch))) < 1e-5,
+                    "plate " + layer + "/" + i + " expected pitch " + pitch + " got axial edge " + worldAxis.dot(edge));
             }
         }
     }
@@ -270,7 +339,7 @@ public final class RotorAerodynamicsGameTests {
             int tick = i;
             test.runAfterDelay(tick, () -> {
                 test.assertTrue(hub.applyControl(command, hub.getBlockPos()), "keep drive active");
-                if (tick == 7) checkCoaxialPose(test, rig, command);
+                if (tick == 7) checkBladePose(test, rig, command);
                 if (tick != 12) return;
                 var v = body.getLinearVelocity(new Vector3d());
                 var w = body.getAngularVelocity(new Vector3d());
