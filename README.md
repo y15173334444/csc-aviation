@@ -77,6 +77,10 @@ Sneak-wrench to keep the graph and cargo. Mining an empty hub drops a blank item
 
 Java 21 · Minecraft 1.21.1 · NeoForge 21.1.233 · Create 6.0.10 · CSC 1.3.0 · [Sable 1.2.2](https://github.com/ryanhcode/sable/tree/mc1.21.1-1.2.2-neoforge)
 
+本分支在 `libs/` 中提供 [Sable 1.2.2 本地修正版](docs/sable-gyro.md)。它修复了横放旋翼因安装方向不同而产生的额外偏转，影响所有启用陀螺效应的 Sable 刚体。单人游戏替换客户端的 Sable，多人游戏在服务端和客户端使用同一份 `-gyro.1.jar`，移除原版后重启。只更新航空附属不会应用此修复。
+
+This branch includes a [locally patched Sable 1.2.2](docs/sable-gyro.md) in `libs/`. It fixes orientation-dependent drift and affects all Sable bodies with gyroscopic forces enabled. Replace stock Sable with the `-gyro.1.jar` on the client for single-player, or on both server and clients for multiplayer. Keep only one Sable JAR and restart. Updating Aviation alone leaves the original physics in place.
+
 主模组与附属放在同级目录。请使用本工作树的配套主模组编译并安装，以启用新节点 10° 默认值、俯视图和侧栏刷新。旧版 CSC 不支持数值初始值时，新节点仍从 0° 开始。多人游戏两端请使用相同的主模组和附属包，设置协议已升级到 4。
 
 Keep the two repositories side by side. Build and install the matching host for the 10° default, mount diagram and live settings refresh. Older hosts without numeric defaults start new nodes at 0°. Install matching host and addon builds on both sides of multiplayer connections. Settings use protocol 4.

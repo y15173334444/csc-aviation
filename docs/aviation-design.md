@@ -131,6 +131,8 @@ Sable 会把独立叶片和机身视作不同刚体。主动定位的叶片若�
 
 A motorless free joint suppresses contact only between each attached blade, including its payload, and the carrier. World, sibling and unrelated body contacts remain enabled. The joint is transient and restored when both bodies are loaded.
 
+本分支的 [Sable 1.2.2 原生库修正](sable-gyro.md) 在惯量主轴系内计算陀螺力矩。原版直接把主惯量用于机身轴，导致相同单旋翼换轴安装时偏转不同。此修正对所有启用陀螺效应的刚体生效，保留反扭矩和自由进动。航空附属不按方位调整气动力。
+
 ### 4.2 差动偏航
 
 `yawRpm` 和 `yawPitch` 是两个独立的输入和滑块，范围均为 [−1,1]。未接线读取手动值，旧图缺省为 0。原五个输入、两个输出和原九个参数保持顺序，单旋翼忽略两个新增输入。共轴输出取下层实际转速和下层第一片的攻角。远程节点指向外端时沿轴向回查输入端，核对两格的加载、配对、距离及核心的授权。右侧滚动条占用 10 像素，节点总宽度增至 180 像素，保留 72 像素滑轨。
@@ -173,6 +175,7 @@ A motorless free joint suppresses contact only between each attached blade, incl
 ## 7. 验证范围与待办
 
 - ✅ 单旋翼和共轴反桨分别测试东、南、西、北横放。模型测试覆盖轴向和箭头，GameTest 覆盖背面自动对轴、远程寻址、联动收回、带载搬运和旧竖装存档。Sable 实测核对逐片位置、攻角、推力方向、变距响应和轴向反扭矩。
+- ✅ 横放单旋翼分别用无桨机身和 16 格白帆比较东西轴与南北轴。逐刻核对两个机身在各自初始坐标系内的旋翼轴向，并检查无桨进动、带帆位移和轴向自转。
 - ✅ [共轴装配 GameTest](../src/gametest/java/io/github/y15173334444/csc_aviation/rotor/CoaxialBlockGameTests.java) 覆盖两格放置、联动拆除、保护、载荷回放、移动和强制替换。另测两层共 16 个底座、分层收放、共用图节点、上下层独立相位及收回后的保存。
 - ✅ 共轴飞行测试覆盖 32 面白帆、无差动配平、缺桨、正反转杆向、两种差动单用和叠加。连续 90 刻检测偏航及回中过程，核对每刻上下层转角。
 - ✅ 在单人旋翼测试存档中手动操作共轴反桨核心，确认主动偏航正常。
@@ -183,5 +186,6 @@ A motorless free joint suppresses contact only between each attached blade, incl
 - ✅ 在 Minecraft 1.21.1 中文图形客户端用脚本操作单人存档，验证单片和全部收放、带载重载、四片周期变距、反转、断电、接线与侧栏键盘焦点。对照服务端的叶片实际姿态和转速复测滑块中点、安装角端点与坐标提交。
 - ✅ [薄片 GameTest](../src/gametest/java/io/github/y15173334444/csc_aviation/rotor/RotorPlateGameTests.java) 覆盖朝向、碰撞、直接接帆、带载联动、单次交付、命令移除、保护事件、失配、旧梁和载货容器迁移。
 - ✅ 在单客户端加载旋翼测试存档副本。地面旋翼运行在 128 RPM，机上四桨保留 16 面白帆。两组共八个薄片与各自核心等高，半径均为 0.9375 格。
-- 🔶 尚未实测真实多人联机或 Sable 2.x。1.2.2 不强加载远离玩家的叶片，需等待子级加载后再尝试收起。
+- 🔶 已用独立测试副本在 Sable 2.0.3 和 2.0.7 上复现[机身偏转差异](sable-gyro.md)。该副本调整了自由约束的导入路径，当前附属仍以修正后的 1.2.2 为基线。
+- 🔶 尚未实测真实多人联机。Sable 1.2.2 不强加载远离玩家的叶片，需等待子级加载后再尝试收起。
 - 🔶 命令或其他模组强制替换方块的路径可能无法阻止移除。若此时收起失败，只能记录警告。搬迁前请先收起全部叶片。
