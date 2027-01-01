@@ -300,7 +300,7 @@ public class CyclicRotorBlock extends KineticBlock implements IBE<CyclicRotorBlo
         }
     }
 
-    private void deliver(ServerLevel level, BlockPos pos, BlockState removed, Player player,
+    static void deliver(ServerLevel level, BlockPos pos, BlockState removed, Player player,
                          Removal path, ItemStack drop) {
         Runnable reward = () -> {
             if (path == Removal.WRENCH) {
@@ -313,6 +313,10 @@ public class CyclicRotorBlock extends KineticBlock implements IBE<CyclicRotorBlo
             }
             Block.popResource(level, pos, drop);
         };
+        afterConfirmed(level, pos, removed, reward);
+    }
+
+    static void afterConfirmed(ServerLevel level, BlockPos pos, BlockState removed, Runnable reward) {
         if (!level.captureBlockSnapshots) {
             reward.run();
             return;
@@ -320,13 +324,13 @@ public class CyclicRotorBlock extends KineticBlock implements IBE<CyclicRotorBlo
         // NeoForge 在扳手返回后还可取消放置事件并回滚整个 BE。tell 入队，execute 在主线程会立即运行。
         // NeoForge may still restore the BE after wrench use. Queue with tell, since execute runs inline.
         BlockSnapshot change = level.capturedBlockSnapshots.reversed().stream()
-            .filter(snapshot -> snapshot.getPos().equals(pos) && snapshot.getState().is(this))
+            .filter(snapshot -> snapshot.getPos().equals(pos) && snapshot.getState().is(removed.getBlock()))
             .findFirst().orElse(null);
         if (change != null) PLACEMENTS.put(change, null);
         var server = level.getServer();
         server.tell(new TickTask(server.getTickCount(), () -> {
             var event = PLACEMENTS.remove(change);
-            if (event != null ? !event.isCanceled() : !level.getBlockState(pos).is(this)) reward.run();
+            if (event != null ? !event.isCanceled() : !level.getBlockState(pos).is(removed.getBlock())) reward.run();
         }));
     }
 
