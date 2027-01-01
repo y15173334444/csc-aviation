@@ -38,6 +38,46 @@ Right-click the input with a shaft or cogwheel to align it without sneaking. The
 4. Select a numbered mount to adjust its angle. Radius follows the configured count, so retracting one blade leaves the others in place. Click again to cycle through overlapping mounts.
 5. Stop the rotor and attach the first blade block directly to the outer face of the plate. Use the sidebar to retract just one blade. Breaking any linked plate dismantles the whole rotor and packs all blades and cargo into one hub item. Clear and retract a mount before deleting it.
 
+## 节点教程 / Node tutorials
+
+空手右键旋翼核心或物理轴承，在右侧节点库的「航空」分组或画布上悬停对应节点，长按 `W` 进入教程。单旋翼和共轴核心共用「周期变距」课。两课都在临时图里进行，无需动力，也不会改动设备。随时按 `Esc` 回到原图。
+
+Right-click the hub or bearing with an empty hand. Hover over its node under **Aviation** in the sidebar library or on the canvas, then hold `W`. Single and coaxial hubs share the **Cyclic Pitch** lesson. Both lessons use a temporary graph, need no power and leave your device untouched. Press `Esc` at any time to return to your graph.
+
+### 手调演示与练习 / Manual controls
+
+点击节点标题右上角的 ▶，或按空格推进对白。展开后，洛星遥会自动演示，正在操作的控件会高亮。演示中可选「跳至结果」，看完可选「再演示」或「继续」。只想学接线时，在开场或练习邀请时选「进入接线」。
+
+Click ▶ at the top right of the node title or press `Space` to advance the dialogue. Once the controls open, StarryNight demonstrates them automatically, highlighting each in turn. Choose **Skip** to see the result, then **Replay** or **Next**. To go straight to wiring, choose **Wiring** at the start or at the practice invitation.
+
+选「我来试试」后，节点会收起并恢复默认值。先点 ▶ 展开，再操作当前高亮的控件。松开鼠标时判定这一步，没达到目标可以重试。练习中也可选「跳过练习」进入接线。
+
+Choose **Try it** to start with a collapsed node and default settings. Click ▶ to open it. Only the highlighted control responds. Release the mouse to check each step and try again if needed. **Skip practice** takes you to wiring.
+
+| 课程 / Lesson | 第一步 / First step | 第二步 / Second step |
+| --- | --- | --- |
+| 周期变距 / Cyclic Pitch | 油门调到 0.25 ± 0.03 / Set Throttle to 0.25 ± 0.03 | 摇杆推到最右，前后位置不限 / Push the stick fully right at any height |
+| 物理轴承 / Physics Bearing | 点「转速模式」切到「舵机模式」 / Click Speed mode to switch to Servo mode | 目标角度调到 90° ± 3° / Set Angle to 90° ± 3° |
+
+### 接线演示与练习 / Wiring
+
+接线从默认值重新开始。接上输入后，对应的手调控件变为只读，信号为 0 也生效。断线后恢复原来的手调值。
+
+Wiring starts from the defaults again. A wire makes its control read-only, even when the signal is zero. Disconnect it to restore the manual setting.
+
+| 课程 / Lesson | 第一步 / First wire | 第二步 / Second wire | 目标 / Goal |
+| --- | --- | --- | --- |
+| 周期变距 / Cyclic Pitch | 0.25 → 油门/转速 / Throttle/RPM | 10 → 基础桨距 / Base pitch | 128 RPM，桨距 10° / 128 RPM at 10° pitch |
+| 物理轴承 / Physics Bearing | 1 → 工作模式 / Mode | 90 → 目标角度 / Target angle | 舵机定位 90°，默认限速 30 RPM / 90° servo target, default 30 RPM limit |
+
+练习时可以先接任意一根线。轴承的工作模式只判断输入是否大于 0.5，所以 90 同接两个输入也能通过。实际搭建时推荐用单独的 1 选择舵机，这样目标角度调到 0° 时仍能保持舵机模式。
+
+In practice, either wire can go first. The bearing accepts 90 on both inputs because Mode selects servo above 0.5. On a real bearing, use a separate 1 for Mode so the servo stays active when you set the angle to 0°.
+
+附属作者可从[客户端注册](src/main/java/io/github/y15173334444/csc_aviation/client/AviationClient.java)、[两课脚本](src/main/java/io/github/y15173334444/csc_aviation/client/AviationTutorials.java)、[双语对白](src/main/resources/assets/csc_aviation/lang)和[课程测试](src/test/java/io/github/y15173334444/csc_aviation/client/AviationTutorialsTest.java)查看完整示例。用 `NodeTutorial.Panel` 声明手调步骤，注册课程时复用注册节点时的 `CustomNodeType` 实例。
+
+For addon authors, see the [client setup](src/main/java/io/github/y15173334444/csc_aviation/client/AviationClient.java), [lesson scripts](src/main/java/io/github/y15173334444/csc_aviation/client/AviationTutorials.java), [translations](src/main/resources/assets/csc_aviation/lang) and [lesson tests](src/test/java/io/github/y15173334444/csc_aviation/client/AviationTutorialsTest.java). Define the manual steps in `NodeTutorial.Panel` and reuse the exact `CustomNodeType` instance from common registration.
+
 ## 物理轴承 / Physics Bearing
 
 物理轴承（`csc_aviation:physics_bearing`）六面均可安装，包含倒挂。将传动杆接在背面，正面会自动出现一块可直接搭建的薄片。空手右键轴承本体打开 CSC 图，选择「航空 → 物理轴承」，设好参数后启动图。面向薄片时，顺时针为正。轴承与载荷通过 Sable 旋转关节相连，机身会受到反扭矩。
@@ -116,9 +156,13 @@ Java 21 · Minecraft 1.21.1 · NeoForge 21.1.233 · Create 6.0.10 · CSC 1.3.0 �
 
 This branch includes a [locally patched Sable 1.2.2](docs/sable-gyro.md) in `libs/`. It fixes orientation-dependent drift and affects all Sable bodies with gyroscopic forces enabled. Replace stock Sable with the `-gyro.1.jar` on the client for single-player, or on both server and clients for multiplayer. Keep only one Sable JAR and restart. Updating Aviation alone leaves the original physics in place.
 
-主模组与附属放在同级目录。编译和运行均需要 CSC 的 `CreativeTabSections.register`、`CustomNodes.registerCategory` 和 `CustomNodes.registerLegacyParameters` 接口。旧图加载时保留原接线和两项差动值。原来在蓝图机上使用的航空控制节点需要移到对应设备的图中。多人游戏两端请安装相同的主模组和附属包，设置协议为 5。
+**编译和运行均需同时提供 `CustomNodeTutorials.register` 和 `NodeTutorial.Panel` 的 CSC。** 旧版 1.3.0 开发包即使支持接线教程，缺少手调接口也无法使用。将配套源码放在同级目录，或给下方附属的 Gradle 命令加上 `-PcscJar=/path/to/create-schematic-compute-1.3.0.jar`。其他必需接口包括 `CreativeTabSections.register`、`CustomNodes.registerCategory` 和 `CustomNodes.registerLegacyParameters`。
 
-Keep the two repositories side by side. Building and running require CSC with `CreativeTabSections.register`, `CustomNodes.registerCategory` and `CustomNodes.registerLegacyParameters`. Existing graphs retain wiring and both yaw settings. Move any aviation controls previously on a blueprint computer to the corresponding device’s graph. Install matching host and addon builds on both sides of multiplayer connections. Settings use protocol 5.
+**Building and running Aviation requires CSC with both `CustomNodeTutorials.register` and `NodeTutorial.Panel`.** Older 1.3.0 development builds that support only wiring lessons are incompatible. Keep the paired repositories side by side or pass `-PcscJar=/path/to/create-schematic-compute-1.3.0.jar` to the addon Gradle commands below. Aviation also requires `CreativeTabSections.register`, `CustomNodes.registerCategory` and `CustomNodes.registerLegacyParameters`.
+
+旧图加载时保留原接线和两项差动值。原来在蓝图机上使用的航空控制节点需要移到对应设备的图中。多人游戏两端请安装相同的主模组和附属包，设置协议为 5。
+
+Existing graphs retain wiring and both yaw settings. Move any aviation controls previously on a blueprint computer to the corresponding device’s graph. Install matching host and addon builds on both sides of multiplayer connections. Settings use protocol 5.
 
 ```sh
 (cd ../create-schematic-compute && sh gradlew jar --no-daemon)
