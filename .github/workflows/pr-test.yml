@@ -24,13 +24,13 @@ jobs:
           path: csc-aviation
           persist-credentials: false
 
-      # 固定配套 CSC 提交，确保节点和创造物品栏分区接口一致。
-      # Pin CSC so reruns use the same node and creative tab APIs.
+      # 固定支持手调和接线教程的 CSC 提交，确保重跑使用相同的接口。
+      # Pin CSC so reruns use the same control and wiring tutorial APIs.
       - name: Check out Create Schematic Compute
         uses: actions/checkout@v7
         with:
           repository: y15173334444/create-schematic-compute
-          ref: a064333b67e27124694728c2e7e7cc20924cb22a
+          ref: b71142a02a3012b107b5f30cc1b91cd03c1d3234
           path: create-schematic-compute
           persist-credentials: false
 
