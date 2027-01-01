@@ -125,6 +125,16 @@ public final class Aviation {
             throw new IllegalStateException(
                 "CSC API [0.1.0, 0.2.0) is required, found " + api);
         }
+        // 实验版 CSC 可能共用同一版本号。登记前检查分类接口，缺失时给出升级提示。
+        // Experimental CSC builds can share a version. Check the category API up front.
+        try {
+            CustomNodes.class.getMethod("registerCategory", String.class, String.class, String[].class);
+        } catch (NoSuchMethodException missing) {
+            throw new IllegalStateException(
+                "航空附属需要节点分类接口，请更新蓝图计算机。"
+                    + " / CSC Aviation requires CustomNodes.registerCategory. Update Create: Schematic Compute.",
+                missing);
+        }
 
         BLOCKS.register(modEventBus);
         ITEMS.register(modEventBus);
@@ -138,6 +148,8 @@ public final class Aviation {
         // Register the controls and evaluation logic for both node types.
         CustomNodes.register(CyclicPitchNodes.schema(), CyclicPitchNodes.behavior());
         CustomNodes.register(BearingNodes.schema(), BearingNodes.behavior());
+        CustomNodes.registerCategory(MOD_ID + ":aviation", "category.csc_aviation.aviation",
+            CyclicPitchNodes.NODE_ID, BearingNodes.NODE_ID);
 
         // 蓝图机宿主已声明。旋翼和轴承的本机图须在各自的方块实体构造时先绑定，再登记节点。
         // The blueprint host is already declared. Each block entity must bind its own host before admission.

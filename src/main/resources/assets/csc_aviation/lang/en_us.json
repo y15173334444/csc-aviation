@@ -1,5 +1,6 @@
 {
   "itemGroup.csc_aviation": "CSC: Aviation",
+  "category.csc_aviation.aviation": "Aviation",
   "block.csc_aviation.physics_bearing": "Physics Bearing",
   "block.csc_aviation.bearing_plate": "Physics Bearing Plate",
   "block.csc_aviation.cyclic_rotor": "Cyclic Pitch Rotor Hub",
