@@ -3,7 +3,6 @@ package io.github.y15173334444.csc_aviation.client;
 import io.github.y15173334444.csc_aviation.Aviation;
 import io.github.y15173334444.csc_aviation.block.CyclicRotorBlock;
 import io.github.y15173334444.csc_aviation.block.CyclicRotorBlockEntity;
-import io.github.y15173334444.csc_aviation.block.PhysicsBearingBlockEntity;
 import io.github.y15173334444.csc_aviation.network.RotorActionPacket;
 import io.github.y15173334444.csc_aviation.rotor.BladeBase;
 import io.github.y15173334444.csc_aviation.rotor.CyclicPitchMath;
@@ -25,10 +24,10 @@ import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
- * 在 CSC 的方块侧栏登记旋翼和物理轴承设置页。页面读取已同步的设置，
+ * 在 CSC 的方块侧栏登记单旋翼和共轴旋翼设置页。页面读取已同步的设置，
  * 通过 {@link RotorActionPacket} 将操作发给服务端校验和执行。
  *
- * <p>Register rotor and bearing panels in the CSC block sidebar. Panels read synchronized
+ * <p>Register single and coaxial rotor panels in the CSC block sidebar. Panels read synchronized
  * settings and send actions via {@link RotorActionPacket} for the server to validate and apply.</p>
  */
 @EventBusSubscriber(modid = Aviation.MOD_ID, value = Dist.CLIENT)
@@ -51,7 +50,6 @@ public final class AviationClient {
     @SubscribeEvent
     public static void onClientSetup(FMLClientSetupEvent event) {
         event.enqueueWork(() -> {
-            BlockSettingsPanels.register(Aviation.PHYSICS_BEARING.getId().toString(), new BearingPanel());
             BlockSettingsPanels.register(Aviation.CYCLIC_ROTOR.getId().toString(), new RotorPanel(false));
             BlockSettingsPanels.register(Aviation.COAXIAL_ROTOR.getId().toString(), new RotorPanel(true));
         });
@@ -63,24 +61,6 @@ public final class AviationClient {
 
     private static String label(String key, Object... args) {
         return Component.translatable("gui.csc_aviation.rotor." + key, args).getString();
-    }
-
-    // 轴承出片和脱离由方块生命周期管理，侧栏只负责远程控制授权。
-    // Placement and breaking own the plate lifecycle. The panel only grants remote access.
-    private static final class BearingPanel implements BlockSettingsPanel {
-        @Override public String title() {
-            return Component.translatable("block.csc_aviation.physics_bearing").getString();
-        }
-
-        @Override public long revision(BlockSettingsContext context) {
-            return context.blockEntity() instanceof PhysicsBearingBlockEntity hub ? hub.panelRevision() : -1;
-        }
-
-        @Override public void build(BlockSettingsContext context, BlockSettingsUi ui) {
-            if (context.blockEntity() instanceof PhysicsBearingBlockEntity hub)
-                ui.toggle(label("remote"), hub.remoteEnabled(),
-                    enabled -> send(context.pos(), Action.REMOTE_CONTROL, 0, enabled ? 1 : 0));
-        }
     }
 
     private static final class RotorPanel implements BlockSettingsPanel {
@@ -117,7 +97,6 @@ public final class AviationClient {
                 layer = 0;
                 selected = 0;
             }
-            ui.toggle(label("remote"), hub.remoteEnabled(), v -> send(pos, Action.REMOTE_CONTROL, 0, v ? 1 : 0));
             ui.slider(label(coaxial ? "count_per_layer" : "count"), 1, RotorBaseManager.MAX_BASES, 1, hub.baseCount(),
                 v -> send(pos, Action.SET_COUNT, 0, Math.round(v)));
             ui.button(label("assemble_all"), () -> send(pos, Action.ASSEMBLE, -1, 0));

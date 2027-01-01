@@ -6,6 +6,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.VarInt;
 import org.junit.jupiter.api.Test;
 
+import java.util.Map;
+
 import static io.github.y15173334444.csc_aviation.network.RotorActionPacket.Action.*;
 import static io.github.y15173334444.csc_aviation.network.RotorActionPacket.valid;
 import static org.junit.jupiter.api.Assertions.*;
@@ -36,7 +38,6 @@ class RotorActionPacketTest {
         assertFalse(valid(ANGLE, 0, Float.NaN, 4));
         assertFalse(valid(ANGLE, 0, 3.15f, 4));
         assertFalse(valid(ANGLE, 4, 0, 4));
-        assertFalse(valid(REMOTE_CONTROL, 0, -1, 4));
         assertTrue(valid(ANGLE, 0, (float) -Math.PI, 4));
     }
 
@@ -47,7 +48,7 @@ class RotorActionPacketTest {
             RotorActionPacket.CODEC.encode(buf, packet);
             buf.markReaderIndex();
             assertEquals(packet.pos(), BlockPos.STREAM_CODEC.decode(buf));
-            assertEquals(ANGLE.ordinal(), VarInt.read(buf));
+            assertEquals(4, VarInt.read(buf));
             assertEquals(packet.index(), VarInt.read(buf));
             assertEquals(Float.BYTES, buf.readableBytes());
             buf.resetReaderIndex();
@@ -58,12 +59,33 @@ class RotorActionPacketTest {
         }
     }
 
-    @Test void rejectsUnknownActionInsteadOfChangingCount() {
+    @Test void survivingActionsKeepTheirOriginalWireIds() {
+        var expected = Map.of(SET_COUNT, 0, ASSEMBLE, 1, RETRACT, 2, DELETE, 3, ANGLE, 4,
+            ASSEMBLE_LAYER, 6, RETRACT_LAYER, 7);
         var buf = Unpooled.buffer();
         try {
-            BlockPos.STREAM_CODEC.encode(buf, BlockPos.ZERO);
-            VarInt.write(buf, 999);
-            assertThrows(DecoderException.class, () -> RotorActionPacket.CODEC.decode(buf));
+            expected.forEach((action, id) -> {
+                var packet = new RotorActionPacket(BlockPos.ZERO, action, 0, 1);
+                RotorActionPacket.CODEC.encode(buf.clear(), packet);
+                BlockPos.STREAM_CODEC.decode(buf);
+                assertEquals(id.intValue(), VarInt.read(buf));
+                assertEquals(packet, RotorActionPacket.CODEC.decode(buf.readerIndex(0)));
+            });
+        } finally {
+            buf.release();
+        }
+    }
+
+    @Test void rejectsRetiredAndUnknownActionsInsteadOfOperatingOnBlades() {
+        var buf = Unpooled.buffer();
+        try {
+            for (int id : new int[]{5, 999, -1}) {
+                BlockPos.STREAM_CODEC.encode(buf.clear(), BlockPos.ZERO);
+                VarInt.write(buf, id);
+                VarInt.write(buf, 0);
+                buf.writeFloat(1);
+                assertThrows(DecoderException.class, () -> RotorActionPacket.CODEC.decode(buf));
+            }
         } finally {
             buf.release();
         }

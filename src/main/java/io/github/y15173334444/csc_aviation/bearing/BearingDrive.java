@@ -1,53 +1,30 @@
 package io.github.y15173334444.csc_aviation.bearing;
 
-import net.minecraft.core.BlockPos;
-
 /**
- * 指令只在服务端存活。本机图优先，外部控制器必须每刻续写。
- * Transient server commands. The local graph takes priority and remote owners must refresh every tick.
+ * 轴承只接收本机图在服务端求值时发出的指令。
+ * The bearing is driven by its own graph on the server.
  */
 public final class BearingDrive {
     private BearingControl control;
-    private BlockPos controller;
-    private boolean localWritten;
-    private long lastWrite;
+    private boolean commandWritten;
 
-    public void beginEvaluation() { localWritten = false; }
+    public void beginEvaluation() { commandWritten = false; }
 
+    /** 空图或移除节点后，清除上一轮指令。 / Clear the previous command if its node no longer runs. */
     public void finishEvaluation() {
-        if (!localWritten) stopLocal();
+        if (!commandWritten) reset();
     }
 
-    public void stopLocal() {
-        if (controller == null) reset();
-    }
-
-    public void stopRemote() {
-        if (controller != null) reset();
-    }
-
-    public void expire(long now) {
-        // 图在 tick 末尾求值，下一刻开始时上次指令仍有效。
-        // Graphs run at tick end. The following tick starts with the last command.
-        if (now < lastWrite || now - lastWrite > 1) reset();
-    }
-
-    /** 来源为空表示本机图。 / A null source denotes the local graph. */
-    public boolean accept(BearingControl next, BlockPos source, long now) {
+    public boolean accept(BearingControl next) {
         if (next == null) return false;
-        expire(now);
-        if (source != null && control != null && !source.equals(controller)) return false;
         control = next;
-        controller = source == null ? null : source.immutable();
-        localWritten = source == null;
-        lastWrite = now;
+        commandWritten = true;
         return true;
     }
 
     public void reset() {
         control = null;
-        controller = null;
-        localWritten = false;
+        commandWritten = false;
     }
 
     /** 无动力、失控时释放关节。有效的零转速指令仍需主动制动。

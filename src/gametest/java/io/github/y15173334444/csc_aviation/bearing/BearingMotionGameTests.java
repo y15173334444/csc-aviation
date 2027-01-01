@@ -295,11 +295,11 @@ public final class BearingMotionGameTests {
         // 停止的空图会在方块实体 tick 撤销本机指令。每刻先续写，再读取到位标志。
         // A stopped graph clears local control in its block tick. Renew it before checking arrival.
         private void speed(float rpm) {
-            check(hub.applyControl(new BearingControl(false, rpm, 0, 30), base), "speed command rejected");
+            check(hub.applyControl(new BearingControl(false, rpm, 0, 30)), "speed command rejected");
         }
 
         private void servo(float angle) {
-            check(hub.applyControl(new BearingControl(true, 0, angle, 30), base), "servo command rejected");
+            check(hub.applyControl(new BearingControl(true, 0, angle, 30)), "servo command rejected");
         }
 
         private Vector3d world(Vector3d local) {

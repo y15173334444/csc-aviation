@@ -7,6 +7,8 @@ import dev.ryanhcode.sable.companion.math.Pose3d;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason;
 import io.github.y15173334444.create_schematic_compute.api.CustomNodeContext;
+import io.github.y15173334444.create_schematic_compute.blocks.GraphBlockEntities;
+import io.github.y15173334444.create_schematic_compute.graph.NodeType;
 import io.github.y15173334444.csc_aviation.node.CyclicPitchNodes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -247,12 +249,10 @@ public final class RotorGameTests {
                 var pos = test.absolutePos(HUB.relative(outward, 4));
                 var hub = (CyclicRotorBlockEntity) level.getBlockEntity(pos);
                 var source = pos.relative(outward, -2);
-                var target = coaxial ? pos.relative(outward) : pos;
-                hub.setRemoteEnabled(true);
-                var command = new YawCommand(level, source, target.getX() + " " + target.getY() + " " + target.getZ());
+                var command = new YawCommand(level, pos);
                 var output = CyclicPitchNodes.behavior().evaluate(command).outputs();
                 test.assertTrue(hub.getSpeed() != 0 && output[0] == (coaxial ? 90 : 100)
-                    && (!coaxial || hub.actualRpm(1) == -110), "drive from rear, address via cap " + outward);
+                    && (!coaxial || hub.actualRpm(1) == -110), "rear power and local control " + outward);
                 level.removeBlock(source, false);
             }
             test.runAfterDelay(4, () -> {
@@ -273,16 +273,16 @@ public final class RotorGameTests {
                 hub.getBlockState(), side) == (side == Direction.DOWN), "only bottom accepts a shaft");
         }
         var command = new RotorControl(0, 0, 0, 10, 512, 0, RotorControl.Mode.RPM, false);
-        hub.applyControl(command, hub.getBlockPos());
+        hub.applyControl(command);
         test.assertTrue(hub.actualRpm() == 0, "unpowered hub");
         test.setBlock(HUB.below(), BuiltInRegistries.BLOCK.get(ResourceLocation.parse("create:creative_motor")).defaultBlockState()
             .setValue(BlockStateProperties.FACING, Direction.UP));
         test.runAfterDelay(12, () -> {
-            hub.applyControl(command, hub.getBlockPos());
+            hub.applyControl(command);
             test.assertTrue(hub.actualRpm() == 512, "bottom input must power 512 RPM");
             test.setBlock(HUB.below(), Blocks.AIR);
             test.runAfterDelay(4, () -> {
-                hub.applyControl(command, hub.getBlockPos());
+                hub.applyControl(command);
                 test.assertTrue(hub.actualRpm() == 0, "disconnected shaft");
                 test.succeed();
             });
@@ -296,7 +296,7 @@ public final class RotorGameTests {
         var manager = hub.bases();
         test.assertTrue(manager.ensureCount(2) && manager.assembleAll(level), "assemble both blades");
         var command = new RotorControl(0, 1, 20, 5, 0, 0, RotorControl.Mode.RPM, false);
-        hub.applyControl(command, hub.getBlockPos());
+        hub.applyControl(command);
         var first = RotorBaseManager.resolve(level, manager.bases().getFirst());
         var last = RotorBaseManager.resolve(level, manager.bases().getLast());
         test.assertTrue(first != null && last != null && first != last, "independent bodies");
@@ -354,13 +354,13 @@ public final class RotorGameTests {
         test.succeed();
     }
 
-    private record Command(ServerLevel level, BlockPos hostPos, String address, boolean wireZero)
+    private record Command(ServerLevel level, BlockPos hostPos, boolean wireZero)
         implements CustomNodeContext {
         @Override public boolean inputConnected(int pin) {
             return pin == CyclicPitchNodes.PIN_DRIVE || (wireZero && pin == CyclicPitchNodes.PIN_S);
         }
         @Override public float[] inputs() { return new float[] {0, 0, 0, 0, 0.25f}; }
-        @Override public String textParam(String key) { return address; }
+        @Override public String textParam(String key) { throw new AssertionError("unexpected text input " + key); }
         @Override public boolean boolParam(String key) { return "reverse".equals(key); }
         @Override public float numberParam(String key) {
             return switch (key) {
@@ -377,10 +377,10 @@ public final class RotorGameTests {
         @Override public long tick() { return level.getGameTime(); }
     }
 
-    private record YawCommand(ServerLevel level, BlockPos hostPos, String address) implements CustomNodeContext {
+    private record YawCommand(ServerLevel level, BlockPos hostPos) implements CustomNodeContext {
         @Override public boolean inputConnected(int pin) { return pin == CyclicPitchNodes.PIN_YAW_RPM; }
         @Override public float[] inputs() { return new float[] {0, 0, 0, 0, 0, .5f, 0}; }
-        @Override public String textParam(String key) { return address; }
+        @Override public String textParam(String key) { throw new AssertionError("unexpected text input " + key); }
         @Override public boolean boolParam(String key) { return "rpmMode".equals(key); }
         @Override public float numberParam(String key) {
             return switch (key) {
@@ -416,12 +416,10 @@ public final class RotorGameTests {
             "stowing the upper disk must keep the lower one");
         test.assertTrue(bases.retractAll(level), "stow both");
         test.runAfterDelay(6, () -> {
-            var top = pos.above();
-            var cmd = new YawCommand(level, pos.below(), top.getX() + " " + top.getY() + " " + top.getZ());
             var node = CyclicPitchNodes.behavior();
-            test.assertTrue(node.evaluate(cmd).outputs()[0] == 0, "top address must honor remote opt-in");
-            hub.setRemoteEnabled(true);
-            var out = node.evaluate(cmd).outputs();
+            test.assertTrue(node.evaluate(new YawCommand(level, pos.above())).outputs()[0] == 0,
+                "the upper casing alone is not a graph host");
+            var out = node.evaluate(new YawCommand(level, pos)).outputs();
             test.assertTrue(out[0] == 90 && out[1] == 25 && hub.actualRpm(1) == -110
                 && hub.control(1).basePitchDeg() == -45, "wired speed trim and manual pitch trim");
             test.runAfterDelay(1, () -> {
@@ -434,7 +432,7 @@ public final class RotorGameTests {
                 test.assertTrue(saved.rotorAngleRadians(0) == low && saved.rotorAngleRadians(1) == high
                     && saved.bases().bases().size() == 16, "both phase angles and all slots survive packing");
                 test.assertTrue(hub.applyControl(new RotorControl(0, 0, 0, 35, 100, 0,
-                    RotorControl.Mode.RPM, false), pos), "center yaw");
+                    RotorControl.Mode.RPM, false)), "center yaw");
                 hub.advanceRotor(.02);
                 test.assertTrue(Math.abs(Math.IEEEremainder(hub.rotorAngleRadians(0) + hub.rotorAngleRadians(1)
                     - low - high, 2 * Math.PI)) < 1e-6, "no phase jump at neutral");
@@ -465,28 +463,35 @@ public final class RotorGameTests {
         var base = hub.bases().bases().getFirst();
         var blade = RotorBaseManager.resolve(level, base);
         var node = CyclicPitchNodes.behavior();
-        String address = pos.getX() + " " + pos.getY() + " " + pos.getZ();
-        var command = new Command(level, pos.below(), address, false);
+        var command = new Command(level, pos, false);
         test.runAfterDelay(6, () -> {
-            test.assertTrue(node.evaluate(command).outputs()[0] == 0, "remote must opt in");
-            hub.setRemoteEnabled(true);
-            var disabled = node.evaluate(new Command(level, pos.below(), address, true)).outputs();
+            test.assertTrue(node.evaluate(new Command(level, pos.below(), false)).outputs()[0] == 0,
+                "the neighboring motor must not control the rotor");
+            var disabled = node.evaluate(new Command(level, pos, true)).outputs();
             test.assertTrue(disabled[1] == 5 && hub.control().maxTiltDeg() == 0,
                 "wired zero disables cyclic pitch even with a nonzero slider");
             var out = node.evaluate(command).outputs();
             test.assertTrue(out[0] == -128 && out[1] == 20, "shared drive, reverse and cyclic pitch on parent, got "
                 + out[0] + " / " + out[1] + ", supplied " + hub.getSpeed() + ", removed " + hub.isRemoved()
                 + ", parent present " + (container.getSubLevel(parent.getUniqueId()) == parent));
-            test.runAfterDelay(1, () -> {
-                test.assertTrue(hub.rotorAngleRadians() > 0, "actual Sable physics must advance phase");
+            // 在移动母体的地块坐标上真正运行本机图。 / Run the local graph on the moving parent's plot.
+            var editor = GraphBlockEntities.resolve(hub);
+            var program = editor.getNodeGraph().addNode(NodeType.CUSTOM, CyclicPitchNodes.NODE_ID, 0, 0);
+            program.params[5] = .25f;
+            program.params[7] = 1;
+            editor.setRunning(true);
+            test.runAfterDelay(4, () -> {
+                test.assertTrue(hub.actualRpm() == -128 && hub.rotorAngleRadians() > 0,
+                    "the local CSC graph must drive the rotor on a Sable plot");
                 var root = RotorPhysics.plateCenter(blade.getPlot().getCenterBlock());
                 var world = blade.logicalPose().transformPosition(root, new Vector3d());
                 var center = JOMLConversion.atCenterOf(pos);
                 var local = parent.logicalPose().transformPositionInverse(world, new Vector3d()).sub(center);
                 var radial = RotorKinematics.radial(hub.rotorAngleRadians(), CyclicPitchMath.mountRadius(hub.baseCount()));
                 test.assertTrue(local.distance(radial) < 1e-4, "parent transform and root drift " + local);
+                editor.setRunning(false);
                 test.runAfterDelay(4, () -> {
-                    test.assertTrue(hub.actualRpm() == 0, "expired remote command");
+                    test.assertTrue(hub.actualRpm() == 0, "stopping the graph releases the rotor");
                     test.assertTrue(hub.bases().retractAll(level), "clean up child");
                     container.removeSubLevel(parent, SubLevelRemovalReason.REMOVED);
                     test.succeed();
