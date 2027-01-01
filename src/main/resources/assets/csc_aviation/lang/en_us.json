@@ -1,5 +1,4 @@
 {
-  "itemGroup.csc_aviation": "CSC: Aviation",
   "category.csc_aviation.aviation": "Aviation",
   "node.csc_aviation.cyclic_pitch": "Cyclic Pitch",
   "node.csc_aviation.cyclic_pitch.hint": "Choose throttle or RPM, then set base pitch. Drag the stick to tilt. For coaxial hubs, scroll down for both yaw controls.",

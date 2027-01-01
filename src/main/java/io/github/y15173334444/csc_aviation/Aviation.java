@@ -1,6 +1,7 @@
 package io.github.y15173334444.csc_aviation;
 
 import io.github.y15173334444.create_schematic_compute.api.ApiVersion;
+import io.github.y15173334444.create_schematic_compute.api.CreativeTabSections;
 import io.github.y15173334444.create_schematic_compute.api.CustomNodes;
 import io.github.y15173334444.csc_aviation.block.BearingPlateBlock;
 import io.github.y15173334444.csc_aviation.block.BearingPlateBlockEntity;
@@ -14,10 +15,8 @@ import io.github.y15173334444.csc_aviation.block.PhysicsBearingBlockEntity;
 import io.github.y15173334444.csc_aviation.node.BearingNodes;
 import io.github.y15173334444.csc_aviation.node.CyclicPitchNodes;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.CreativeModeTab;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -48,9 +47,6 @@ public final class Aviation {
     /** 方块实体注册表。/ the block entity registry. */
     public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES =
         DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, MOD_ID);
-    /** 创造栏注册表。/ the creative-tab registry. */
-    public static final DeferredRegister<CreativeModeTab> TABS =
-        DeferredRegister.create(Registries.CREATIVE_MODE_TAB, MOD_ID);
 
     /** 动力端与独立的物理薄片共用一个物品。 / A single item owns the drive and its physical plate. */
     public static final DeferredBlock<PhysicsBearingBlock> PHYSICS_BEARING = BLOCKS.registerBlock(
@@ -96,18 +92,6 @@ public final class Aviation {
         BLOCK_ENTITIES.register("cyclic_rotor", () -> BlockEntityType.Builder
             .of(CyclicRotorBlockEntity::new, CYCLIC_ROTOR.get(), COAXIAL_ROTOR.get()).build(null));
 
-    /** 创造栏。/ the creative tab. */
-    public static final DeferredHolder<CreativeModeTab, CreativeModeTab> MAIN_TAB =
-        TABS.register("main", () -> CreativeModeTab.builder()
-            .title(Component.translatable("itemGroup." + MOD_ID))
-            .icon(() -> new ItemStack(CYCLIC_ROTOR_ITEM.get()))
-            .displayItems((params, output) -> {
-                output.accept(CYCLIC_ROTOR_ITEM.get());
-                output.accept(COAXIAL_ROTOR_ITEM.get());
-                output.accept(PHYSICS_BEARING_ITEM.get());
-            })
-            .build());
-
     /**
      * 模组构造。/ Mod construction.
      * @param modEventBus 模组事件总线 / the mod event bus
@@ -140,7 +124,18 @@ public final class Aviation {
         BLOCKS.register(modEventBus);
         ITEMS.register(modEventBus);
         BLOCK_ENTITIES.register(modEventBus);
-        TABS.register(modEventBus);
+        // 此时物品尚未绑定，只传注册名。旧实验版缺少分区接口时明确提示升级。
+        // Items are not bound yet. Pass IDs and report an actionable error for older experimental CSC builds.
+        try {
+            CreativeTabSections.register(ResourceLocation.fromNamespaceAndPath(MOD_ID, "aviation"), 100,
+                ResourceLocation.fromNamespaceAndPath(MOD_ID, "banner"),
+                CYCLIC_ROTOR_ITEM.getId(), COAXIAL_ROTOR_ITEM.getId(), PHYSICS_BEARING_ITEM.getId());
+        } catch (NoClassDefFoundError | NoSuchMethodError missing) {
+            throw new IllegalStateException(
+                "航空附属需要创造物品栏分区接口，请更新蓝图计算机。"
+                    + " / CSC Aviation requires CreativeTabSections.register. Update Create: Schematic Compute.",
+                missing);
+        }
         modEventBus.addListener(Aviation::registerPayloads);
         modEventBus.addListener(FMLCommonSetupEvent.class, event ->
             event.enqueueWork(CoaxialRotorBlock::registerMovementChecks));

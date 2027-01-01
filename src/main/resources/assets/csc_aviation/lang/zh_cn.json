@@ -1,5 +1,4 @@
 {
-  "itemGroup.csc_aviation": "机械动力：蓝图计算机 — 航空",
   "category.csc_aviation.aviation": "航空",
   "node.csc_aviation.cyclic_pitch": "周期变距",
   "node.csc_aviation.cyclic_pitch.hint": "先选油门或转速，再设基础桨距。\n拖动摇杆改变倾斜方向。\n使用共轴核心时，向下滚动可调节偏航差动。",
