@@ -56,12 +56,20 @@ public final class CyclicPitchNodes {
     public static final int PIN_YAW_RPM = 5;
     public static final int PIN_YAW_PITCH = 6;
 
+    // 公共注册和客户端课程必须使用同一个不可变声明。
+    // Common registration and the client lesson share the same immutable schema.
+    private static final CustomNodeType SCHEMA = createSchema();
+
     private CyclicPitchNodes() {}
 
     /** 单旋翼和共轴共用引脚顺序，单旋翼忽略两项差动。
      *  Both hubs share the same pins. Single rotors ignore the two yaw controls.
      *  @return schema / the schema */
     public static CustomNodeType schema() {
+        return SCHEMA;
+    }
+
+    private static CustomNodeType createSchema() {
         return new CustomNodeType(NODE_ID, "周期变距 / Cyclic Pitch",
             List.of("x", "y", "s", "a", "drive", "yawRpm", "yawPitch"),
             List.of("rpm", "pitch"),

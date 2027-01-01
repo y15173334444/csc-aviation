@@ -33,9 +33,17 @@ public final class BearingNodes {
     public static final int PIN_LIMIT = 3;
     private static final List<String> INPUTS = List.of("mode", "rpm", "angle", "limit");
 
+    // 公共注册和客户端课程必须使用同一个不可变声明。
+    // Common registration and the client lesson share the same immutable schema.
+    private static final CustomNodeType SCHEMA = createSchema();
+
     private BearingNodes() {}
 
     public static CustomNodeType schema() {
+        return SCHEMA;
+    }
+
+    private static CustomNodeType createSchema() {
         float max = BearingControl.MAX_RPM;
         return new CustomNodeType(NODE_ID, "物理轴承 / Physics Bearing",
             INPUTS, List.of("angle", "rpm", "arrived"),
