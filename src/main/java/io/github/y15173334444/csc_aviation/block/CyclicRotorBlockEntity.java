@@ -44,7 +44,6 @@ public class CyclicRotorBlockEntity extends KineticBlockEntity implements BlockE
     private final HostGraphHandle graph;
     private double rotorAngleRad;
     private double upperAngleRad;
-    private boolean remoteEnabled;
     private boolean printRejected;
     private CompoundTag clientPrint;
     private boolean sendingUpdate;
@@ -69,7 +68,7 @@ public class CyclicRotorBlockEntity extends KineticBlockEntity implements BlockE
             @Override public void beforeEval() { drive.beginEvaluation(); }
             @Override public void afterEval() { drive.finishEvaluation(); }
             @Override public void stopBody(HostGraphHandle handle) {
-                drive.stopLocal();
+                drive.reset();
                 handle.stopRunning();
             }
         });
@@ -81,7 +80,6 @@ public class CyclicRotorBlockEntity extends KineticBlockEntity implements BlockE
         super.tick();
         if (!(level instanceof ServerLevel server)) return;
         bases.migrateLoadedBlades(server);
-        drive.expire(server.getGameTime());
         graph.tick();
         // 只在需求或供速改变后更新网络，俯仰和变距不重挂动力轴。
         // A pitch-only change must not detach the kinetic network.
@@ -146,17 +144,9 @@ public class CyclicRotorBlockEntity extends KineticBlockEntity implements BlockE
     public double rotorAngleRadians() { return rotorAngleRad; }
     public double rotorAngleRadians(int layer) { return layer == 0 ? rotorAngleRad : upperAngleRad; }
     public long panelRevision() { return panelRevision; }
-    public boolean remoteEnabled() { return remoteEnabled; }
-    public void setRemoteEnabled(boolean value) {
-        remoteEnabled = value;
-        if (!value) drive.stopRemote();
-    }
 
-    public boolean applyControl(RotorControl next, BlockPos from) {
-        if (!(level instanceof ServerLevel server) || from == null || isRemoved() || !intact()) return false;
-        boolean local = from.equals(worldPosition);
-        if (!local && (!remoteEnabled || from.distSqr(worldPosition) > 64.0 * 64.0)) return false;
-        return drive.accept(next, local ? null : from, server.getGameTime());
+    public boolean applyControl(RotorControl next) {
+        return level instanceof ServerLevel && !isRemoved() && intact() && drive.accept(next);
     }
 
     public float actualRpm() {
@@ -211,7 +201,7 @@ public class CyclicRotorBlockEntity extends KineticBlockEntity implements BlockE
         settingsChanged();
     }
 
-    /** 安装角、渲染定位和开关不会改变结构。 / Angle, render anchors and switches keep the same template. */
+    /** 安装角和渲染定位不会改变结构。 / Angle and render anchors keep the same template. */
     public void settingsChanged() {
         layoutDirty = true;
         notifyUpdate();
@@ -231,10 +221,6 @@ public class CyclicRotorBlockEntity extends KineticBlockEntity implements BlockE
         }
     }
 
-    private void writeSettings(CompoundTag tag) {
-        tag.putBoolean("RemoteControl", remoteEnabled);
-    }
-
     private void writeAngles(CompoundTag tag) {
         tag.putDouble("RotorAngle", rotorAngleRad);
         if (coaxial) tag.putDouble("UpperRotorAngle", upperAngleRad);
@@ -245,7 +231,6 @@ public class CyclicRotorBlockEntity extends KineticBlockEntity implements BlockE
         super.write(tag, registries, clientPacket);
         graph.save(tag, registries, clientPacket);
         if (clientPacket && sendingUpdate && !layoutDirty) return;
-        writeSettings(tag);
         if (clientPacket) {
             bases.writeClient(tag);
             if (sendingUpdate && !payloadDirty) return;
@@ -274,7 +259,6 @@ public class CyclicRotorBlockEntity extends KineticBlockEntity implements BlockE
         super.read(tag, registries, clientPacket);
         graph.load(tag, registries);
         if (clientPacket && !tag.contains("Bases")) return;
-        remoteEnabled = tag.getBoolean("RemoteControl");
         printRejected = tag.getBoolean(RotorPrinting.REJECTED);
         if (clientPacket) {
             bases.loadClient(tag);
@@ -297,7 +281,6 @@ public class CyclicRotorBlockEntity extends KineticBlockEntity implements BlockE
         CompoundTag tag = new CompoundTag();
         tag.putString("id", BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(getType()).toString());
         bases.save(tag);
-        writeSettings(tag);
         graph.save(tag, registries, false);
         writeAngles(tag);
         stack.set(DataComponents.BLOCK_ENTITY_DATA, CustomData.of(tag));
@@ -308,7 +291,6 @@ public class CyclicRotorBlockEntity extends KineticBlockEntity implements BlockE
     public void writeSafe(CompoundTag tag, HolderLookup.Provider registries) {
         super.writeSafe(tag, registries);
         graph.save(tag, registries, false);
-        tag.remove("RemoteControl");
         writePrintable(tag);
     }
 

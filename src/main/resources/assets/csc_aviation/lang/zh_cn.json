@@ -19,7 +19,6 @@
   "block.csc_aviation.blade_base": "旋翼桨根薄片",
   "gui.csc_aviation.rotor.assemble": "组装叶片 %s",
   "gui.csc_aviation.rotor.retract": "收起叶片 %s",
-  "gui.csc_aviation.rotor.remote": "允许同结构外部图控制",
   "message.csc_aviation.rotor_assemble_failed": "组装失败，请检查叶片是否已加载、方块是否完整。",
   "message.csc_aviation.rotor_retract_failed": "收起失败，请检查子级是否已加载、尺寸是否超限、活动装置是否已停止。",
   "message.csc_aviation.rotor_drops_disabled": "已关闭方块掉落，请用扳手收回旋翼。",

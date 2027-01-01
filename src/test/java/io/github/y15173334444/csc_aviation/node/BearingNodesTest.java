@@ -20,9 +20,7 @@ class BearingNodesTest {
         assertEquals("csc_aviation:physics_bearing", spec.id());
         assertEquals(List.of("mode", "rpm", "angle", "limit"), spec.inputLabels());
         assertEquals(List.of("angle", "rpm", "arrived"), spec.outputLabels());
-        assertEquals(5, spec.paramCount());
-        assertEquals("pos", spec.params().get(4).key());
-        assertEquals(ParamKind.TEXT, spec.params().get(4).kind());
+        assertEquals(4, spec.paramCount());
         assertEquals(List.of(CustomWidget.cycler("mode", 2, 0),
             CustomWidget.slider("rpm", -512, 512, 1, 1),
             CustomWidget.slider("angle", -180, 180, 1, 2),

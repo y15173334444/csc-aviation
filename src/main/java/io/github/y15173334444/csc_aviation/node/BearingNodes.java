@@ -17,8 +17,8 @@ import net.minecraft.server.level.ServerLevel;
 
 import java.util.List;
 
-/** 物理轴承和蓝图机共用的转速与舵机控制节点。
- *  Speed and servo control for the bearing's own graph and blueprint computers. */
+/** 物理轴承本机图的转速与舵机控制节点。
+ *  Speed and servo control for the bearing's own graph. */
 public final class BearingNodes {
     public static final String NODE_ID = "csc_aviation:physics_bearing";
     public static final String HOST_KEY = "csc_aviation:physics_bearing";
@@ -42,7 +42,7 @@ public final class BearingNodes {
             List.of(new CustomParam("mode", ParamKind.NUMBER, false),
                 new CustomParam("rpm", ParamKind.NUMBER, false),
                 new CustomParam("angle", ParamKind.NUMBER, false),
-                servoLimit(), new CustomParam("pos", ParamKind.TEXT)),
+                new CustomParam("limit", ParamKind.NUMBER, false, BearingControl.DEFAULT_LIMIT)),
             // 120 像素滑轨可精确选中零位、±90°、±128 RPM 和默认限速 30 RPM。
             // A 120-pixel track lands on neutral, ±90°, ±128 RPM and the 30 RPM default.
             new CustomNodeUi(new NodeBodySpec(80, 0), List.of(
@@ -52,28 +52,13 @@ public final class BearingNodes {
                 CustomWidget.slider("limit", 0, max, 1, PIN_LIMIT))));
     }
 
-    private static CustomParam servoLimit() {
-        try {
-            return new CustomParam("limit", ParamKind.NUMBER, false, BearingControl.DEFAULT_LIMIT);
-        } catch (NoSuchMethodError olderHost) {
-            // 旧版主模组只支持零初值。求值时必须保留玩家主动设置的零限速。
-            // Older hosts start at zero. Never replace a deliberate brake command at evaluation.
-            return new CustomParam("limit", ParamKind.NUMBER, false);
-        }
-    }
-
     public static CustomNodeBehavior behavior() {
         return ctx -> {
             ServerLevel level = ctx.level();
-            BlockPos from = ctx.hostPos();
-            BlockPos target = NodeInputs.resolveTarget(ctx.textParam("pos"), from);
-            // 先查距离及加载状态，再读取方块实体。控制权和坐标系由目标统一校验。
-            // Check distance and loaded state before lookup. The target validates ownership and frame.
-            if (level == null || from == null || target == null
-                || from.distSqr(target) > PhysicsBearingBlockEntity.CONTROL_RANGE_SQUARED
-                || level.isOutsideBuildHeight(target) || !level.hasChunkAt(target)
-                || !(level.getBlockEntity(target) instanceof PhysicsBearingBlockEntity bearing)
-                || !bearing.applyControl(control(ctx), from))
+            BlockPos host = ctx.hostPos();
+            if (level == null || host == null || !level.hasChunkAt(host)
+                || !(level.getBlockEntity(host) instanceof PhysicsBearingBlockEntity bearing)
+                || !bearing.applyControl(control(ctx)))
                 return CustomNodeResult.done(0f, 0f, 0f);
             return CustomNodeResult.done(bearing.actualAngle(), bearing.actualRpm(), bearing.arrived() ? 1f : 0f);
         };

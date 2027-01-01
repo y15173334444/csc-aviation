@@ -125,14 +125,15 @@ public final class Aviation {
             throw new IllegalStateException(
                 "CSC API [0.1.0, 0.2.0) is required, found " + api);
         }
-        // 实验版 CSC 可能共用同一版本号。登记前检查分类接口，缺失时给出升级提示。
-        // Experimental CSC builds can share a version. Check the category API up front.
+        // 实验版 CSC 可能共用同一版本号。登记前检查分类与参数迁移接口，缺失时给出升级提示。
+        // Experimental CSC builds can share a version. Check the category and parameter migration APIs up front.
         try {
             CustomNodes.class.getMethod("registerCategory", String.class, String.class, String[].class);
+            CustomNodes.class.getMethod("registerLegacyParameters", String.class, String[].class);
         } catch (NoSuchMethodException missing) {
             throw new IllegalStateException(
-                "航空附属需要节点分类接口，请更新蓝图计算机。"
-                    + " / CSC Aviation requires CustomNodes.registerCategory. Update Create: Schematic Compute.",
+                "航空附属需要节点分类与旧参数迁移接口，请更新蓝图计算机。"
+                    + " / CSC Aviation requires CustomNodes.registerCategory and registerLegacyParameters. Update Create: Schematic Compute.",
                 missing);
         }
 
@@ -151,17 +152,19 @@ public final class Aviation {
         CustomNodes.registerCategory(MOD_ID + ":aviation", "category.csc_aviation.aviation",
             CyclicPitchNodes.NODE_ID, BearingNodes.NODE_ID);
 
-        // 蓝图机宿主已声明。旋翼和轴承的本机图须在各自的方块实体构造时先绑定，再登记节点。
-        // The blueprint host is already declared. Each block entity must bind its own host before admission.
-        CustomNodes.admitToHost(CyclicPitchNodes.NODE_ID, CustomNodes.HOST_BLUEPRINT);
-        CustomNodes.admitToHost(BearingNodes.NODE_ID, CustomNodes.HOST_BLUEPRINT);
+        // 旧图中已删除的文本框占用一个数值槽。后续差动参数按原键迁移，不能直接左移。
+        // The removed text field occupied a numeric slot. Recover the two yaw controls by their old keys.
+        CustomNodes.registerLegacyParameters(CyclicPitchNodes.NODE_ID,
+            "x", "y", "s", "a", "rpm", "throttle", "rpmMode", "reverse", "pos");
+        CustomNodes.registerLegacyParameters(CyclicPitchNodes.NODE_ID,
+            "x", "y", "s", "a", "rpm", "throttle", "rpmMode", "reverse", "pos", "yawRpm", "yawPitch");
     }
 
-    /** 注册旋翼和轴承的侧栏操作包。 / Register the rotor and bearing sidebar packet (C→S).
+    /** 注册旋翼侧栏操作包。 / Register the rotor sidebar packet (C→S).
      *  @param event 注册事件 / the registration event */
     private static void registerPayloads(
             net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent event) {
-        event.registrar("4").playToServer(
+        event.registrar("5").playToServer(
             io.github.y15173334444.csc_aviation.network.RotorActionPacket.TYPE,
             io.github.y15173334444.csc_aviation.network.RotorActionPacket.CODEC,
             io.github.y15173334444.csc_aviation.network.RotorActionPacket::handle);

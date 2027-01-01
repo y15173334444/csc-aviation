@@ -27,10 +27,10 @@ class CyclicPitchNodesTest {
         assertEquals(2, spec.outputs());
         assertEquals(1, spec.ui().padCount());
         assertEquals(6, spec.ui().widgetCount());
-        assertEquals(11, spec.paramCount());
-        assertEquals("pos", spec.params().get(8).key());
-        assertEquals("yawRpm", spec.params().get(9).key());
-        assertEquals("yawPitch", spec.params().get(10).key());
+        assertEquals(10, spec.paramCount());
+        assertTrue(spec.params().stream().noneMatch(p -> p.kind() == CustomNodeType.CustomParam.ParamKind.TEXT));
+        assertEquals("yawRpm", spec.params().get(8).key());
+        assertEquals("yawPitch", spec.params().get(9).key());
         assertNotNull(CyclicPitchNodes.behavior());
     }
 

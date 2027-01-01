@@ -2,7 +2,6 @@ package io.github.y15173334444.csc_aviation.network;
 
 import io.github.y15173334444.csc_aviation.Aviation;
 import io.github.y15173334444.csc_aviation.block.CyclicRotorBlockEntity;
-import io.github.y15173334444.csc_aviation.block.PhysicsBearingBlockEntity;
 import io.github.y15173334444.csc_aviation.rotor.RotorBaseManager;
 import io.netty.buffer.ByteBuf;
 import io.netty.handler.codec.DecoderException;
@@ -16,36 +15,47 @@ import net.minecraft.server.level.ServerLevel;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /**
- * 侧栏操作包（C→S），包括底座数量、组装/收起、安装角、删除和远程控制。
+ * 侧栏操作包（C→S），包括底座数量、组装/收起、安装角和删除。
  * 服务端校验 64 格范围和方块实体类型后处理。
  *
- * <p>Sidebar actions (C→S) cover base count, assembly, retraction, azimuth, deletion and remote control.
+ * <p>Sidebar actions (C→S) cover base count, assembly, retraction, azimuth and deletion.
  * The server checks the 64-block range and block-entity type.</p>
  *
  * @param pos 核心坐标 / the hub position
  * @param action 操作 / the action
  * @param index 单片 0–7 下、8–15 上，整层操作传层号，-1 表示整机 / fixed disk slots, disk number or -1 for all
- * @param value 数量、角度（弧度）或开关值 / count, azimuth in radians or switch value
+ * @param value 数量或角度（弧度）/ count or azimuth in radians
  */
 public record RotorActionPacket(BlockPos pos, Action action, int index, float value)
         implements CustomPacketPayload {
 
-    /** 操作类型。/ the action kind. */
+    /** 固定网络编号，已删除的 5 不再使用，防止旧包误触发整层操作。
+     *  Keep stable wire IDs. Retire 5 so stale packets cannot trigger a layer action. */
     public enum Action {
         /** 设置底座数量。/ Set the base count. */
-        SET_COUNT,
+        SET_COUNT(0),
         /** 组装（index = -1 = 全部）/ assemble (index = -1 = all). */
-        ASSEMBLE,
+        ASSEMBLE(1),
         /** 收起（index = -1 = 全部）/ retract (index = -1 = all). */
-        RETRACT,
+        RETRACT(2),
         /** 删除（仅无结构且未组装）/ delete (structure-free and retracted only). */
-        DELETE,
+        DELETE(3),
         /** 安装方位角（弧度）。/ Mount azimuth in radians. */
-        ANGLE,
-        /** 远程控制开关。/ Remote control toggle. */
-        REMOTE_CONTROL,
-        ASSEMBLE_LAYER,
-        RETRACT_LAYER
+        ANGLE(4),
+        /** 组装指定层。 / Assemble one layer. */
+        ASSEMBLE_LAYER(6),
+        /** 收起指定层。 / Retract one layer. */
+        RETRACT_LAYER(7);
+
+        private final int wireId;
+
+        Action(int wireId) { this.wireId = wireId; }
+
+        private static Action fromWireId(int id) {
+            for (Action action : values())
+                if (action.wireId == id) return action;
+            throw new DecoderException("Unknown rotor action " + id);
+        }
     }
 
     /** 包类型。/ the payload type. */
@@ -57,11 +67,7 @@ public record RotorActionPacket(BlockPos pos, Action action, int index, float va
         @Override
         public RotorActionPacket decode(ByteBuf buf) {
             BlockPos pos = BlockPos.STREAM_CODEC.decode(buf);
-            int ordinal = VarInt.read(buf);
-            Action[] actions = Action.values();
-            if (ordinal < 0 || ordinal >= actions.length)
-                throw new DecoderException("Unknown rotor action " + ordinal);
-            Action action = actions[ordinal];
+            Action action = Action.fromWireId(VarInt.read(buf));
             int index = VarInt.read(buf);
             return new RotorActionPacket(pos, action, index, buf.readFloat());
         }
@@ -69,7 +75,7 @@ public record RotorActionPacket(BlockPos pos, Action action, int index, float va
         @Override
         public void encode(ByteBuf buf, RotorActionPacket pkt) {
             BlockPos.STREAM_CODEC.encode(buf, pkt.pos);
-            VarInt.write(buf, pkt.action.ordinal());
+            VarInt.write(buf, pkt.action.wireId);
             VarInt.write(buf, pkt.index);
             buf.writeFloat(pkt.value);
         }
@@ -95,7 +101,6 @@ public record RotorActionPacket(BlockPos pos, Action action, int index, float va
             case ASSEMBLE_LAYER, RETRACT_LAYER -> coaxial && (index == 0 || index == 1);
             case DELETE -> one;
             case ANGLE -> one && Math.abs(value) <= (float) Math.PI;
-            case REMOTE_CONTROL -> index == 0 && (value == 0 || value == 1);
         };
     }
 
@@ -110,13 +115,7 @@ public record RotorActionPacket(BlockPos pos, Action action, int index, float va
                     new org.joml.Vector3d(player.getX(), player.getY(), player.getZ()),
                     new org.joml.Vector3d(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5));
             if (!Double.isFinite(distanceSq) || distanceSq > 64 * 64) return;
-            var target = level.getBlockEntity(pos);
-            if (target instanceof PhysicsBearingBlockEntity bearing) {
-                if (action == Action.REMOTE_CONTROL && valid(action, index, value, 1))
-                    bearing.setRemoteEnabled(value == 1);
-                return;
-            }
-            if (!(target instanceof CyclicRotorBlockEntity hub)
+            if (!(level.getBlockEntity(pos) instanceof CyclicRotorBlockEntity hub)
                 || !valid(action, index, value, hub.baseCount(), hub.isCoaxial())) return;
             var bases = hub.bases();
             // 上层在包中固定从 8 开始，避免并发调整数量把操作投到另一层。
@@ -130,7 +129,6 @@ public record RotorActionPacket(BlockPos pos, Action action, int index, float va
                 case RETRACT_LAYER -> bases.retractLayer(index, level);
                 case DELETE -> bases.deleteBase(slot);
                 case ANGLE -> bases.setMountAngle(slot, value);
-                case REMOTE_CONTROL -> { hub.setRemoteEnabled(value == 1); yield true; }
             };
             // 拒绝也回送实际布局，撤销客户端滑块预览。 / Reconcile a rejected slider preview too.
             if (!ok) {
@@ -141,10 +139,8 @@ public record RotorActionPacket(BlockPos pos, Action action, int index, float va
                 };
                 player.displayClientMessage(Component.translatable("message.csc_aviation." + key), true);
             }
-            switch (action) {
-                case ANGLE, REMOTE_CONTROL -> hub.settingsChanged();
-                default -> hub.layoutChanged();
-            }
+            if (action == Action.ANGLE) hub.settingsChanged();
+            else hub.layoutChanged();
         });
     }
 }

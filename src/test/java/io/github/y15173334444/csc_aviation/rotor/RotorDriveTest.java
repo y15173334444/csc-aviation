@@ -1,18 +1,15 @@
 package io.github.y15173334444.csc_aviation.rotor;
 
-import net.minecraft.core.BlockPos;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class RotorDriveTest {
     private static final RotorControl FULL = new RotorControl(1, 1, 20, 5, -512, 0, RotorControl.Mode.RPM, false);
-    private static final BlockPos A = new BlockPos(4, 5, 6);
-    private static final BlockPos B = A.above();
     private final RotorDrive drive = new RotorDrive();
 
     @Test void inputIsPowerOnly() {
-        drive.accept(FULL, null, 1);
+        drive.accept(FULL);
         assertEquals(-512, drive.actualRpm(true, 16, false));
         assertEquals(-512, drive.actualRpm(true, -256, false));
         assertEquals(0, drive.actualRpm(false, 16, false));
@@ -30,39 +27,34 @@ class RotorDriveTest {
         assertTrue(Float.isFinite(RotorDrive.stressPerInput(0, Float.POSITIVE_INFINITY)));
     }
 
-    @Test void localTakesPriorityRegardlessOfEvaluationOrder() {
-        assertTrue(drive.accept(RotorControl.IDLE, A, 40));
+    @Test void emptyEvaluationClearsPreviousCommand() {
         drive.beginEvaluation();
-        assertTrue(drive.accept(FULL, null, 40));
+        assertTrue(drive.accept(FULL));
         drive.finishEvaluation();
-        assertFalse(drive.accept(RotorControl.IDLE, A, 40));
-        drive.stopRemote();
         assertSame(FULL, drive.control());
         drive.beginEvaluation();
         drive.finishEvaluation();
         assertSame(RotorControl.IDLE, drive.control());
-        assertTrue(drive.accept(FULL, B, 41));
+        assertEquals(0f, drive.actualRpm(true, 16, false));
     }
 
-    @Test void remoteOwnershipExpiresAndCannotBeStolenMidTick() {
-        assertTrue(drive.accept(FULL, A, 10));
-        drive.stopLocal();
-        assertFalse(drive.accept(RotorControl.IDLE, B, 11));
-        assertSame(FULL, drive.control());
-        drive.expire(12);
-        assertSame(RotorControl.IDLE, drive.control());
-        assertTrue(drive.accept(FULL, B, 12));
-        drive.expire(9);
+    @Test void invalidCommandCannotKeepOldSpeed() {
+        assertTrue(drive.accept(FULL));
+        drive.beginEvaluation();
+        assertFalse(drive.accept(null));
+        drive.finishEvaluation();
         assertSame(RotorControl.IDLE, drive.control());
     }
 
-    @Test void stopResetsOnlyItsOwnSource() {
-        drive.accept(FULL, A, 10);
-        drive.stopRemote();
+    @Test void stopClearsDemandAndAllowsRestart() {
+        drive.accept(FULL);
+        drive.reset();
         assertSame(RotorControl.IDLE, drive.control());
-        drive.accept(FULL, null, 11);
-        drive.stopLocal();
-        assertSame(RotorControl.IDLE, drive.control());
+        assertEquals(RotorDrive.BASE_STRESS, drive.stress(16) * 16);
+        drive.beginEvaluation();
+        assertTrue(drive.accept(FULL));
+        drive.finishEvaluation();
+        assertEquals(-512, drive.actualRpm(true, 16, false));
     }
 
     @Test void diagonalStaysWithinTiltEnvelope() {

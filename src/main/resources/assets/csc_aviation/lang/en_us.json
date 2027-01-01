@@ -19,7 +19,6 @@
   "block.csc_aviation.blade_base": "Rotor Blade Mounting Plate",
   "gui.csc_aviation.rotor.assemble": "Assemble blade %s",
   "gui.csc_aviation.rotor.retract": "Retract blade %s",
-  "gui.csc_aviation.rotor.remote": "Allow nearby graph control",
   "message.csc_aviation.rotor_assemble_failed": "Assembly failed. Check loaded blades and missing blocks.",
   "message.csc_aviation.rotor_retract_failed": "Cannot retract. Check loaded blades, size limits and moving contraptions.",
   "message.csc_aviation.rotor_drops_disabled": "Block drops disabled. Use a wrench to retrieve the rotor.",

@@ -17,18 +17,19 @@ class CoaxialRotorTest {
     @Test void combinedYawPreservesCyclicAndAddsBothLoads() {
         var drive = new RotorDrive(true);
         var raw = command(100, 35, 1, 1);
-        assertTrue(drive.accept(raw, null, 1));
+        assertTrue(drive.accept(raw));
         assertEquals(80, drive.actualRpm(0, true, 8, false));
         assertEquals(-120, drive.actualRpm(1, true, 8, false));
         assertEquals(35, drive.control(0).pitchAt(Math.PI / 2));
         assertEquals(-35, drive.control(1).pitchAt(Math.PI / 2));
         assertEquals(12, drive.stress(8) * 8, 1e-5);
         var single = new RotorDrive();
-        assertTrue(single.accept(raw, null, 1));
+        assertTrue(single.accept(raw));
         assertEquals(100, single.actualRpm(true, 8, false));
         assertEquals(35, single.control().basePitchDeg());
         assertEquals(6, single.stress(8) * 8, 1e-5);
-        drive.expire(3);
+        drive.beginEvaluation();
+        drive.finishEvaluation();
         for (int i = 0; i < 2; i++) assertSame(RotorControl.IDLE, drive.control(i));
     }
 
@@ -36,7 +37,7 @@ class CoaxialRotorTest {
         var drive = new RotorDrive(true);
         for (float speed : new float[]{-512, -76, 0, 76, 512}) {
             for (float yaw : new float[]{-2, -.5f, 0, .3f, 1, Float.NaN}) {
-                drive.accept(command(speed, 85, yaw, -yaw), null, 1);
+                drive.accept(command(speed, 85, yaw, -yaw));
                 float y = Float.isFinite(yaw) ? Math.clamp(yaw, -1f, 1f) : 0;
                 for (int layer = 0; layer < 2; layer++) {
                     int sign = layer == 0 ? 1 : -1;

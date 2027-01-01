@@ -134,9 +134,10 @@ public final class BearingAssemblyGameTests {
         }, rig -> {
             rig.checkAttached();
             rig.checkCargo();
-            test.assertTrue(rig.hub.remoteEnabled() && rig.drops().isEmpty()
+            test.assertTrue(!rig.hub.saveWithoutMetadata(rig.level.registryAccess()).contains("RemoteControl")
+                && rig.drops().isEmpty()
                 && player.getInventory().countItem(Aviation.PHYSICS_BEARING_ITEM.get()) == 0,
-                "canceled wrench must restore settings and suppress deferred rewards");
+                "rollback must discard obsolete settings and suppress deferred rewards");
         });
     }
 
@@ -153,18 +154,19 @@ public final class BearingAssemblyGameTests {
             test.assertTrue(player.getInventory().countItem(Aviation.PHYSICS_BEARING_ITEM.get()) == 1
                 && item.has(DataComponents.BLOCK_ENTITY_DATA), "one packed bearing");
             var tag = item.get(DataComponents.BLOCK_ENTITY_DATA).copyTag();
-            test.assertTrue(!tag.contains("BearingBody") && !tag.contains("csc_aviation:bearing_binding"),
+            test.assertTrue(!tag.contains("BearingBody") && !tag.contains("csc_aviation:bearing_binding") && !tag.contains("RemoteControl"),
                 "the item cannot claim a live sub-level");
             rig.moved = rig.place(HUB.east(4));
             rig.moved.loadWithComponents(tag, rig.level.registryAccess());
             test.assertTrue(rig.moved.assembly().child() == null, "placement starts without a binding");
         }, rig -> {
             rig.checkReleased();
-            test.assertTrue(rig.drops().isEmpty() && rig.moved.remoteEnabled(), "restore settings without extra drops");
+            test.assertTrue(rig.drops().isEmpty(), "restore the bearing without extra drops");
             var graph = rig.moved.saveWithoutMetadata(rig.level.registryAccess()).getCompound("graph");
             var nodes = graph.getList("nodes", Tag.TAG_COMPOUND);
             test.assertTrue(nodes.size() == 1 && BearingNodes.NODE_ID.equals(nodes.getCompound(0).getString("cid"))
-                && nodes.getCompound(0).getFloat("p2") == -63, "restore the programmed bearing angle");
+                && nodes.getCompound(0).getFloat("p2") == -63 && nodes.getCompound(0).getInt("pcount") == 4
+                && !nodes.getCompound(0).contains("ctp"), "restore the programmed angle without a target field");
             var replacement = rig.moved.assembly().child();
             test.assertTrue(replacement != null && replacement != rig.body && rig.moved.assembly().connected()
                 && replacement.getPlot().getEmbeddedLevelAccessor().getBlockState(CARGO).isAir(),
@@ -216,7 +218,12 @@ public final class BearingAssemblyGameTests {
             node.putInt("id", 1);
             node.putString("type", "custom");
             node.putString("cid", BearingNodes.NODE_ID);
-            node.putInt("pcount", 4);
+            // 用旧存档验证迁移时只保留本机程序。 / Exercise a legacy save with obsolete control data.
+            data.putBoolean("RemoteControl", true);
+            var text = new CompoundTag();
+            text.putString("pos", "22000000 54 58");
+            node.put("ctp", text);
+            node.putInt("pcount", 5);
             node.putFloat("p0", 1);
             node.putFloat("p2", -63);
             node.putFloat("p3", 30);
@@ -227,7 +234,6 @@ public final class BearingAssemblyGameTests {
             graph.putInt("nextId", 2);
             data.remove("hostGraphGen");
             hub.loadWithComponents(data, level.registryAccess());
-            hub.setRemoteEnabled(true);
         }
 
         private PhysicsBearingBlockEntity place(BlockPos relative) {

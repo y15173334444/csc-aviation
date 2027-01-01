@@ -133,7 +133,7 @@ public final class RotorAerodynamicsGameTests {
                     var rig = pair[k];
                     var hub = rig.hub();
                     var body = RigidBodyHandle.of(rig.ship());
-                    if (powered) test.assertTrue(hub.applyControl(command, hub.getBlockPos())
+                    if (powered) test.assertTrue(hub.applyControl(command)
                         && hub.actualRpm() == command.targetRpm(), "powered flight");
                     if (tick == 0) {
                         // 动力网稳定后只复位一次。空机身给少量横向角速度以激发陀螺效应。
@@ -300,10 +300,10 @@ public final class RotorAerodynamicsGameTests {
             var axis = hull.transform(rig.axis());
             var right = forward.cross(axis, new Vector3d());
             var initial = body.getLinearVelocity(new Vector3d());
-            hub.applyControl(command, hub.getBlockPos());
+            hub.applyControl(command);
             test.assertTrue(hub.actualRpm(0) == command.targetRpm(), "powered rotor");
             test.runAfterDelay(1, () -> {
-                hub.applyControl(command, hub.getBlockPos());
+                hub.applyControl(command);
                 checkBladePose(test, rig, command);
             });
             test.runAfterDelay(2, () -> {
@@ -322,7 +322,7 @@ public final class RotorAerodynamicsGameTests {
                 if (!coaxial) test.assertTrue(spin * command.targetRpm() > 0, "retain single-rotor yaw");
                 else test.assertTrue(Math.abs(spin) < .05, "balanced coaxial reaction " + spin);
                 var neutral = new RotorControl(0, 0, 10, pitch, 51.2f, 0, RotorControl.Mode.RPM, reverse);
-                hub.applyControl(neutral, hub.getBlockPos());
+                hub.applyControl(neutral);
                 for (var base : hub.bases().bases())
                     test.assertTrue(hub.control(base.layer).pitchAt(hub.rotorAngleRadians(base.layer) + base.mountAngle)
                         == (base.layer == 0 ? pitch : -pitch), "equal pitch within each centered disk");
@@ -436,7 +436,7 @@ public final class RotorAerodynamicsGameTests {
         for (int i = 6; i <= 12; i++) {
             int tick = i;
             test.runAfterDelay(tick, () -> {
-                test.assertTrue(hub.applyControl(command, hub.getBlockPos()), "keep drive active");
+                test.assertTrue(hub.applyControl(command), "keep drive active");
                 if (tick == 7) checkBladePose(test, rig, command);
                 if (tick != 12) return;
                 var v = body.getLinearVelocity(new Vector3d());
@@ -489,7 +489,7 @@ public final class RotorAerodynamicsGameTests {
                 if (tick == 90) {
                     test.assertTrue(Math.abs(w.y) < .05, "passive yaw decay " + w.y);
                     cleanUp(test, rig);
-                } else hub.applyControl(tick >= 40 && tick < 50 ? right : neutral, hub.getBlockPos());
+                } else hub.applyControl(tick >= 40 && tick < 50 ? right : neutral);
             });
         }
     }
@@ -536,7 +536,7 @@ public final class RotorAerodynamicsGameTests {
         for (int i = 6; i <= 26; i++) {
             int tick = i;
             test.runAfterDelay(tick, () -> {
-                hub.applyControl(command, hub.getBlockPos());
+                hub.applyControl(command);
                 var v = body.getLinearVelocity(new Vector3d());
                 var w = body.getAngularVelocity(new Vector3d());
                 test.assertTrue(v.isFinite() && w.isFinite(), "finite carrier motion");
