@@ -346,6 +346,17 @@ class BladeBaseTest {
     }
 
     @Test
+    void liveBearingCannotBeDuplicatedInsideARetractedBlade() {
+        var template = template("csc_aviation:physics_bearing");
+        CompoundTag nbt = new CompoundTag();
+        nbt.putUUID("BearingBody", UUID.randomUUID());
+        template.getList("blocks", Tag.TAG_COMPOUND).getCompound(0).put("nbt", nbt);
+        assertFalse(BladeBase.validStructure(template, BlockPos.ZERO.above()));
+        nbt.remove("BearingBody");
+        assertTrue(BladeBase.validStructure(template, BlockPos.ZERO.above()));
+    }
+
+    @Test
     void nestedLiveRotorCannotBeCapturedAsAnOrdinaryBlockEntity() {
         var template = template("csc_aviation:cyclic_rotor");
         CompoundTag nbt = new CompoundTag();
