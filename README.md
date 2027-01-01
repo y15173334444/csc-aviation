@@ -1,8 +1,8 @@
 # CSC: Aviation「航空」
 
-[机械动力：蓝图计算机](https://github.com/y15173334444/create-schematic-compute)的周期变距旋翼附属。单旋翼和两格共轴反桨核心均支持每层 1–8 个独立的 Sable 叶片底座。叶片随载具移动、转动和变距。核心把 Sable 原生帆面的升力、阻力和力矩传给机身。
+[机械动力：蓝图计算机](https://github.com/y15173334444/create-schematic-compute)的航空附属，包含周期变距旋翼和可切换舵机模式的物理轴承。单旋翼和两格共轴反桨核心均支持每层 1–8 个独立的 Sable 叶片底座。叶片随载具移动、转动和变距。核心把 Sable 原生帆面的升力、阻力和力矩传给机身。
 
-A cyclic-pitch rotor for Create: Schematic Compute. Single and two-block coaxial hubs drive 1–8 independent Sable blade bases per disk. Blades follow the vehicle and change pitch individually. The hub transfers Sable’s native sail lift, drag and moments to the carrier.
+An aviation addon for Create: Schematic Compute with cyclic-pitch rotors and a physical bearing with servo control. Single and two-block coaxial hubs drive 1–8 independent Sable blade bases per disk. Blades follow the vehicle and change pitch individually. The hub transfers Sable’s native sail lift, drag and moments to the carrier.
 
 ## 上手 / Quick start
 
@@ -25,6 +25,28 @@ Right-click the input with a shaft or cogwheel to align it without sneaking. The
 3. Assemble the blades in Block → Rotor Hub and run the graph. Expect 128 RPM and pitch between −10° and 20°. Loss of power, overstress or loss of command stops rotation.
 4. Select a numbered mount to adjust its angle. Radius follows the configured count, so retracting one blade leaves the others in place. Click again to cycle through overlapping mounts.
 5. Stop the rotor and attach the first blade block directly to the outer face of the plate. Use the sidebar to retract just one blade. Breaking any linked plate dismantles the whole rotor and packs all blades and cargo into one hub item. Clear and retract a mount before deleting it.
+
+## 物理轴承 / Physics Bearing
+
+物理轴承（`csc_aviation:physics_bearing`）六面均可安装，包含倒挂。将传动杆接在背面，正面会自动出现一块可直接搭建的薄片。空手右键轴承本体打开 CSC 图，添加「物理轴承」节点，设好参数后启动图。面向薄片时，顺时针为正。轴承与载荷通过 Sable 旋转关节相连，机身会受到反扭矩。
+
+Mount the physics bearing (`csc_aviation:physics_bearing`) on any face, including ceilings. Connect Create power at the rear and build on the automatic front plate. Right-click the housing with an empty hand, add a **Physics Bearing** node and run the CSC graph. Clockwise is positive when looking at the plate. A Sable hinge transfers the reaction torque to the carrier.
+
+| 引脚 / Pin | 用途 / Function |
+| --- | --- |
+| `mode` | 0 连续转动，1 舵机定位。接线值大于 0.5 时进入舵机模式。 / 0 for speed, 1 for servo. A wired value above 0.5 selects servo. |
+| `rpm` | 连续转速 −512 到 +512 RPM，0 主动制动。 / Continuous speed from −512 to +512 RPM. Zero brakes. |
+| `angle` | 相对安装零位的目标角度 −180° 到 +180°，走最短路径。 / Absolute angle relative to installation, from −180° to +180° along the shortest path. |
+| `limit` | 舵机限速 0–512 RPM，新节点默认 30，0 刹停。 / Servo speed limit in RPM, 0–512. New nodes default to 30. Zero brakes. |
+| 输出 / Outputs | `angle` 和 `rpm` 为实测相对角度与转速。舵机有动力且误差在 1° 内、转速在 ±1 RPM 内时，`arrived` 为 1。 / Measured relative angle and RPM. A powered servo reports `arrived = 1` within 1° and ±1 RPM. |
+
+四个输入都能手调或接线，运行中可以切换模式。试用舵机时，设 `mode = 1`、`angle = 90`、`limit = 30`，从零位顺时针转四分之一圈。要从蓝图机控制，在轴承侧栏允许外部控制，再按下方的 `pos` 规则填写坐标。
+
+Each input can be wired or set manually. Change modes while running. For a quarter-turn clockwise from zero, set `mode = 1`, `angle = 90` and `limit = 30`. For blueprint computer control, enable nearby graphs in the bearing panel and follow the `pos` rules below.
+
+**拆卸会释放载荷。** 断动力、过载或停止控制图时，轴承仍连接，负载可以自由转动。拆除任一端时薄片和本体一起移除，载荷留在原地成为独立物理体。正常采掘获得一个空白轴承，潜行扳手额外保留图和设置。拆卸前先支撑重物。
+
+**Removal releases the load.** Loss of power, overstress or stopping the controlling graph leaves the joint free to rotate. Removing either end removes both halves. The payload remains a separate moving body. Mining yields one blank bearing. Sneak-wrench to retain its graph and settings. Support heavy loads before removal.
 
 ## 共轴反桨核心 / Coaxial Rotor Hub
 
@@ -81,9 +103,9 @@ Java 21 · Minecraft 1.21.1 · NeoForge 21.1.233 · Create 6.0.10 · CSC 1.3.0 �
 
 This branch includes a [locally patched Sable 1.2.2](docs/sable-gyro.md) in `libs/`. It fixes orientation-dependent drift and affects all Sable bodies with gyroscopic forces enabled. Replace stock Sable with the `-gyro.1.jar` on the client for single-player, or on both server and clients for multiplayer. Keep only one Sable JAR and restart. Updating Aviation alone leaves the original physics in place.
 
-主模组与附属放在同级目录。请使用本工作树的配套主模组编译并安装，以启用新节点 10° 默认值、俯视图和侧栏刷新。旧版 CSC 不支持数值初始值时，新节点仍从 0° 开始。多人游戏两端请使用相同的主模组和附属包，设置协议已升级到 4。
+主模组与附属放在同级目录。请使用本工作树的配套主模组编译并安装，以启用新节点 10° 默认值、俯视图和侧栏刷新。旧版 CSC 不支持数值初始值时，新建旋翼节点的变距幅度和舵机节点的限速均为零。多人游戏两端请使用相同的主模组和附属包，设置协议已升级到 4。
 
-Keep the two repositories side by side. Build and install the matching host for the 10° default, mount diagram and live settings refresh. Older hosts without numeric defaults start new nodes at 0°. Install matching host and addon builds on both sides of multiplayer connections. Settings use protocol 4.
+Keep the two repositories side by side. Build and install the matching host for the 10° default, mount diagram and live settings refresh. Older hosts without numeric defaults start cyclic amplitude and servo speed limits at zero. Install matching host and addon builds on both sides of multiplayer connections. Settings use protocol 4.
 
 ```sh
 (cd ../create-schematic-compute && sh gradlew jar --no-daemon)

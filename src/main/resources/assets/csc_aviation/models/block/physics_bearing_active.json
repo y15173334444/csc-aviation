@@ -1,0 +1,6 @@
+{
+  "parent": "csc_aviation:block/physics_bearing",
+  "textures": {
+    "indicator": "minecraft:block/lime_concrete"
+  }
+}

@@ -1,13 +1,18 @@
 package io.github.y15173334444.csc_aviation;
 
+import io.github.y15173334444.create_schematic_compute.api.ApiVersion;
+import io.github.y15173334444.create_schematic_compute.api.CustomNodes;
+import io.github.y15173334444.csc_aviation.block.BearingPlateBlock;
+import io.github.y15173334444.csc_aviation.block.BearingPlateBlockEntity;
 import io.github.y15173334444.csc_aviation.block.BladePlateBlock;
 import io.github.y15173334444.csc_aviation.block.CoaxialRotorBlock;
 import io.github.y15173334444.csc_aviation.block.CoaxialRotorTopBlock;
 import io.github.y15173334444.csc_aviation.block.CyclicRotorBlock;
 import io.github.y15173334444.csc_aviation.block.CyclicRotorBlockEntity;
+import io.github.y15173334444.csc_aviation.block.PhysicsBearingBlock;
+import io.github.y15173334444.csc_aviation.block.PhysicsBearingBlockEntity;
+import io.github.y15173334444.csc_aviation.node.BearingNodes;
 import io.github.y15173334444.csc_aviation.node.CyclicPitchNodes;
-import io.github.y15173334444.create_schematic_compute.api.ApiVersion;
-import io.github.y15173334444.create_schematic_compute.api.CustomNodes;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.BlockItem;
@@ -27,9 +32,8 @@ import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
 /**
- * CSC: Aviation——Create: Schematic Compute 的航空附属模组：周期变距旋翼。
- * <p>CSC: Aviation — the aviation addon for Create: Schematic Compute: a cyclic-pitch
- * rotor.</p>
+ * CSC: Aviation 为蓝图计算机提供周期变距旋翼和物理轴承。
+ * <p>CSC: Aviation adds cyclic-pitch rotors and physical bearings to Create: Schematic Compute.</p>
  */
 @Mod(Aviation.MOD_ID)
 public final class Aviation {
@@ -47,6 +51,20 @@ public final class Aviation {
     /** 创造栏注册表。/ the creative-tab registry. */
     public static final DeferredRegister<CreativeModeTab> TABS =
         DeferredRegister.create(Registries.CREATIVE_MODE_TAB, MOD_ID);
+
+    /** 动力端与独立的物理薄片共用一个物品。 / A single item owns the drive and its physical plate. */
+    public static final DeferredBlock<PhysicsBearingBlock> PHYSICS_BEARING = BLOCKS.registerBlock(
+        "physics_bearing", PhysicsBearingBlock::new, CyclicRotorBlock.defaultProperties().pushReaction(PushReaction.BLOCK));
+    public static final DeferredBlock<BearingPlateBlock> BEARING_PLATE = BLOCKS.registerBlock(
+        "bearing_plate", BearingPlateBlock::new, CyclicRotorBlock.defaultProperties().pushReaction(PushReaction.BLOCK));
+    public static final DeferredItem<BlockItem> PHYSICS_BEARING_ITEM =
+        ITEMS.registerSimpleBlockItem("physics_bearing", PHYSICS_BEARING);
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<PhysicsBearingBlockEntity>> PHYSICS_BEARING_BE =
+        BLOCK_ENTITIES.register("physics_bearing", () -> BlockEntityType.Builder
+            .of(PhysicsBearingBlockEntity::new, PHYSICS_BEARING.get()).build(null));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<BearingPlateBlockEntity>> BEARING_PLATE_BE =
+        BLOCK_ENTITIES.register("bearing_plate", () -> BlockEntityType.Builder
+            .of(BearingPlateBlockEntity::new, BEARING_PLATE.get()).build(null));
 
     /** 旋翼核心方块。/ the rotor hub block. */
     public static final DeferredBlock<CyclicRotorBlock> CYCLIC_ROTOR =
@@ -86,6 +104,7 @@ public final class Aviation {
             .displayItems((params, output) -> {
                 output.accept(CYCLIC_ROTOR_ITEM.get());
                 output.accept(COAXIAL_ROTOR_ITEM.get());
+                output.accept(PHYSICS_BEARING_ITEM.get());
             })
             .build());
 
@@ -115,22 +134,18 @@ public final class Aviation {
         modEventBus.addListener(FMLCommonSetupEvent.class, event ->
             event.enqueueWork(CoaxialRotorBlock::registerMovementChecks));
 
-        // ① 注册周期变距节点：schema（含滑块/二维面板）+ 求值行为。
-        // ① Register the cyclic-pitch node: schema (sliders/pad included) + behavior.
+        // 注册周期变距和物理轴承节点的界面与求值行为。
+        // Register the controls and evaluation logic for both node types.
         CustomNodes.register(CyclicPitchNodes.schema(), CyclicPitchNodes.behavior());
+        CustomNodes.register(BearingNodes.schema(), BearingNodes.behavior());
 
-        // ② 名单制登记：蓝图机宿主（显式白名单）。自持图宿主键的登记在旋翼核心 BE 的
-        //    构造期、HostGraphs.bind 声明该键之后（自声明键必须先声明后登记，否则归属
-        //    两路放行会拒绝——实测启动崩溃即此顺序）。
-        // ② Roster enrolment: the blueprint host (the explicit allowlist). The self-graph
-        //    host key enrols in the hub BE's constructor, after HostGraphs.bind declares
-        //    it (a self-declared key must be declared before admission, or the two-path
-        //    ownership refuses it — the measured boot crash was exactly this order).
+        // 蓝图机宿主已声明。旋翼和轴承的本机图须在各自的方块实体构造时先绑定，再登记节点。
+        // The blueprint host is already declared. Each block entity must bind its own host before admission.
         CustomNodes.admitToHost(CyclicPitchNodes.NODE_ID, CustomNodes.HOST_BLUEPRINT);
+        CustomNodes.admitToHost(BearingNodes.NODE_ID, CustomNodes.HOST_BLUEPRINT);
     }
 
-    /** 网络注册：侧栏旋翼设置页的操作包（C→S）。/ Payload registration: the sidebar rotor
-     *  settings page's action packet (C→S).
+    /** 注册旋翼和轴承的侧栏操作包。 / Register the rotor and bearing sidebar packet (C→S).
      *  @param event 注册事件 / the registration event */
     private static void registerPayloads(
             net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent event) {

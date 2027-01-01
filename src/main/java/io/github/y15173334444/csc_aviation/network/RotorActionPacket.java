@@ -2,6 +2,7 @@ package io.github.y15173334444.csc_aviation.network;
 
 import io.github.y15173334444.csc_aviation.Aviation;
 import io.github.y15173334444.csc_aviation.block.CyclicRotorBlockEntity;
+import io.github.y15173334444.csc_aviation.block.PhysicsBearingBlockEntity;
 import io.github.y15173334444.csc_aviation.rotor.RotorBaseManager;
 import io.netty.buffer.ByteBuf;
 import io.netty.handler.codec.DecoderException;
@@ -108,8 +109,14 @@ public record RotorActionPacket(BlockPos pos, Action action, int index, float va
                 .distanceSquaredWithSubLevels(level,
                     new org.joml.Vector3d(player.getX(), player.getY(), player.getZ()),
                     new org.joml.Vector3d(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5));
-            if (!Double.isFinite(distanceSq) || distanceSq > 64 * 64
-                || !(level.getBlockEntity(pos) instanceof CyclicRotorBlockEntity hub)
+            if (!Double.isFinite(distanceSq) || distanceSq > 64 * 64) return;
+            var target = level.getBlockEntity(pos);
+            if (target instanceof PhysicsBearingBlockEntity bearing) {
+                if (action == Action.REMOTE_CONTROL && valid(action, index, value, 1))
+                    bearing.setRemoteEnabled(value == 1);
+                return;
+            }
+            if (!(target instanceof CyclicRotorBlockEntity hub)
                 || !valid(action, index, value, hub.baseCount(), hub.isCoaxial())) return;
             var bases = hub.bases();
             // 上层在包中固定从 8 开始，避免并发调整数量把操作投到另一层。

@@ -185,6 +185,9 @@ public final class BladeBase {
             }
             if (entry.contains("nbt")) {
                 if (!entry.contains("nbt", Tag.TAG_COMPOUND)) return false;
+                // 活轴承必须先拆离，不能在收起旋翼时复制其配对。
+                // A live bearing must be detached before its host blade can be packed.
+                if (entry.getCompound("nbt").contains("BearingBody")) return false;
                 // 活旋翼必须先自行收起，不能把子级控制权装入外层结构。
                 // Retract nested rotors first so a parent template cannot carry a live binding.
                 for (Tag child : entry.getCompound("nbt").getList("Bases", Tag.TAG_COMPOUND)) {

@@ -1,5 +1,7 @@
 {
   "itemGroup.csc_aviation": "CSC: Aviation",
+  "block.csc_aviation.physics_bearing": "Physics Bearing",
+  "block.csc_aviation.bearing_plate": "Physics Bearing Plate",
   "block.csc_aviation.cyclic_rotor": "Cyclic Pitch Rotor Hub",
   "block.csc_aviation.cyclic_rotor.top_hint": "The arrow points up when mounted horizontally",
   "gui.csc_aviation.rotor.title": "Rotor Hub",
