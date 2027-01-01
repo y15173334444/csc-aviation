@@ -119,6 +119,10 @@ Each arm extends from its disk center to the interpolated position of its plate.
 
 供能正常时，零转速或零舵机限速会触发主动制动，在力矩上限内保持当前角度。断电、过载或控制图停止时保留关节，允许载荷自由转动。只有通电的舵机在角差不超过 1°、相对转速绝对值不超过 1 RPM 时才报告到位。
 
+### 3.4 创造物品栏
+
+✅ [Aviation](../src/main/java/io/github/y15173334444/csc_aviation/Aviation.java) 在构造期通过 `CreativeTabSections.register` 把三件物品按单旋翼、共轴和物理轴承的顺序登记到 CSC 页。分区为 `csc_aviation:aviation`，顺序值 100。`csc_aviation:banner` 是 12 帧的独占 GUI 横幅，每帧 162×18，悬停时每 2 tick 换帧。附属不注册创造页，薄片和共轴上层仍由本体生成。可用 Node.js 22 及以上版本运行[横幅生成脚本](../assets-src/creative_tab_banner/render-banner.mjs)重建贴图和动画元数据。
+
 ## 4. 传动、控制与逐叶变距
 
 - 核心检查动力网络、输入面相邻的动力源和共轴两端的配对状态。`RotorDrive` 根据连接状态、输入速度和过载状态决定能否运转。无动力时实际转速归零。应力需求沿用 `4 + 0.02 × |目标 RPM|` SU，按理论输入转速折算为 Create 的应力系数。过载时保留需求，避免反复启停。
