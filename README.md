@@ -6,6 +6,14 @@ An aviation addon for Create: Schematic Compute with cyclic-pitch rotors and a p
 
 ## 上手 / Quick start
 
+右键打开设备自己的图，在添加节点菜单或侧栏节点库里展开**航空**。单旋翼和共轴核心可添加「周期变距」，物理轴承可添加「物理轴承」。节点只控制所在设备，装在 Sable 飞行器上也无需填写坐标。名称、引脚和控件随游戏语言切换。悬停查看范围、方向和接线规则。下文用反引号标出参数键。
+
+Right-click the device and open **Aviation** in its add-node menu or sidebar library. Single and coaxial hubs offer **Cyclic Pitch**. Bearings offer **Physics Bearing**. Each node controls its own device, including on Sable craft. Names, pins and controls follow the game language. Hover for ranges, directions and wiring rules. Parameter keys appear in backticks below.
+
+也可用 CSC 便携终端搜索扫描范围内的设备。输入方块名称、自定义名或世界坐标，选中标有紫色菱形的 Sable 设备，点击「编辑」即可打开该设备的图。
+
+You can also use the CSC portable terminal to find devices within scan range. Search by block name, custom name or world coordinates. Select a Sable device marked with a purple diamond and click **Edit** to open its graph.
+
 两种核心都能竖放或横放。点击地面竖放，底面接动力。点击墙面或横轴端面横放，旋翼朝东、南、西或北伸出，背面接动力。横放时端盖箭头固定朝上，扳手不会改变轴向。共轴核心沿轴向占两格，放置前留出第二格。
 
 手持传动杆或齿轮右键动力口即可自动对轴，无需潜行。半轴和黄铜键随输入轴转动，即使旋翼油门为零也会转。空手右键打开图。
@@ -15,34 +23,36 @@ Click the ground to mount either hub upright with power from below. Click a wall
 Right-click the input with a shaft or cogwheel to align it without sneaking. The half shaft and brass keys turn with the input even at zero throttle. Right-click with an empty hand to open the graph.
 
 1. 从创造栏放置周期变距旋翼核心（`csc_aviation:cyclic_rotor`），接入 Create 动力。端盖的小号暗色箭头标记变距杆的上推方向，运转时侧灯亮绿。
-2. 右键打开图，加入「周期变距」节点。先留空 `pos`，关闭 `rpmMode`，把 `throttle` 设为 0.25，`a` 设为 5，`s` 设为 15，二维面板调至 x=1、y=0。
-3. 在「方块 → 旋翼核心」中组装全部底座，再运行图。此时转速应为 128 RPM，攻角在 −10° 至 20° 之间变化。断电、过载或停止控制后转速归零。
+2. 右键打开图，选择「航空 → 周期变距」。选择「驱动方式 · 油门」和「转向 · 正转」。把油门设为 0.25、基础桨距（`a`）设为 5°、变距幅度（`s`）设为 15°。将摇杆推到最右侧（左右 +1，前后 0）。
+3. 在「方块 → 旋翼核心」中组装全部底座，再运行图。此时「实际转速」应为 128 RPM，「首片桨距」在 −10° 至 20° 之间变化。断电、过载或停止控制后转速归零。
 4. 点桨盘图中的编号调整安装角。半径由底座总数决定，单独收起一片不会移动其余叶片。重叠时连续点选或点下方状态行轮换。
 5. 停机后把第一格桨叶直接接在薄片朝外的平面上。要单独收起一片，请用侧栏。拆任一已连接的薄片会拆下整个核心，所有桨叶和载荷一起存进同一个核心物品。删除底座前须先清空玩家搭建的部分并收起。
 
 1. Place a cyclic rotor hub from the creative tab and connect it to Create power. The small dark arrow on the cap marks the direction of stick-up input. The side lamps turn green while running.
-2. Open the graph and add Cyclic Pitch. Leave `pos` blank and `rpmMode` off. Set `throttle` to 0.25, `a` to 5, `s` to 15 and the pad to x=1, y=0.
-3. Assemble the blades in Block → Rotor Hub and run the graph. Expect 128 RPM and pitch between −10° and 20°. Loss of power, overstress or loss of command stops rotation.
+2. Open the graph and select Aviation → Cyclic Pitch. Select **Drive · Throttle** and **Direction · Forward**. Set **Throttle** to 0.25, **Pitch** (`a`) to 5° and **Range** (`s`) to 15°. Push the stick fully right (L/R +1, F/B 0).
+3. Assemble the blades in Block → Rotor Hub and run the graph. Expect **Actual RPM** to read 128 and **Blade 1 pitch** to vary between −10° and 20°. Loss of power, overstress or loss of command stops rotation.
 4. Select a numbered mount to adjust its angle. Radius follows the configured count, so retracting one blade leaves the others in place. Click again to cycle through overlapping mounts.
 5. Stop the rotor and attach the first blade block directly to the outer face of the plate. Use the sidebar to retract just one blade. Breaking any linked plate dismantles the whole rotor and packs all blades and cargo into one hub item. Clear and retract a mount before deleting it.
 
 ## 物理轴承 / Physics Bearing
 
-物理轴承（`csc_aviation:physics_bearing`）六面均可安装，包含倒挂。将传动杆接在背面，正面会自动出现一块可直接搭建的薄片。空手右键轴承本体打开 CSC 图，添加「物理轴承」节点，设好参数后启动图。面向薄片时，顺时针为正。轴承与载荷通过 Sable 旋转关节相连，机身会受到反扭矩。
+物理轴承（`csc_aviation:physics_bearing`）六面均可安装，包含倒挂。将传动杆接在背面，正面会自动出现一块可直接搭建的薄片。空手右键轴承本体打开 CSC 图，选择「航空 → 物理轴承」，设好参数后启动图。面向薄片时，顺时针为正。轴承与载荷通过 Sable 旋转关节相连，机身会受到反扭矩。
 
-Mount the physics bearing (`csc_aviation:physics_bearing`) on any face, including ceilings. Connect Create power at the rear and build on the automatic front plate. Right-click the housing with an empty hand, add a **Physics Bearing** node and run the CSC graph. Clockwise is positive when looking at the plate. A Sable hinge transfers the reaction torque to the carrier.
+Mount the physics bearing (`csc_aviation:physics_bearing`) on any face, including ceilings. Connect Create power at the rear and build on the automatic front plate. Right-click the housing with an empty hand, select **Aviation → Physics Bearing** and run the CSC graph. Clockwise is positive when looking at the plate. A Sable hinge transfers the reaction torque to the carrier.
 
 | 引脚 / Pin | 用途 / Function |
 | --- | --- |
-| `mode` | 0 连续转动，1 舵机定位。接线值大于 0.5 时进入舵机模式。 / 0 for speed, 1 for servo. A wired value above 0.5 selects servo. |
-| `rpm` | 连续转速 −512 到 +512 RPM，0 主动制动。 / Continuous speed from −512 to +512 RPM. Zero brakes. |
-| `angle` | 相对安装零位的目标角度 −180° 到 +180°，走最短路径。 / Absolute angle relative to installation, from −180° to +180° along the shortest path. |
-| `limit` | 舵机限速 0–512 RPM，新节点默认 30，0 刹停。 / Servo speed limit in RPM, 0–512. New nodes default to 30. Zero brakes. |
-| 输出 / Outputs | `angle` 和 `rpm` 为实测相对角度与转速。舵机有动力且误差在 1° 内、转速在 ±1 RPM 内时，`arrived` 为 1。 / Measured relative angle and RPM. A powered servo reports `arrived = 1` within 1° and ±1 RPM. |
+| 工作模式 / Mode `mode` | 0 连续转动，1 舵机定位。接线值大于 0.5 时进入舵机模式。 / 0 for speed, 1 for servo. A wired value above 0.5 selects servo. |
+| 目标转速 / Target RPM `rpm` | 连续转速 −512 到 +512 RPM，0 主动制动。 / Continuous speed from −512 to +512 RPM. Zero brakes. |
+| 目标角度 / Target angle `angle` | 相对安装零位的目标角度 −180° 到 +180°，走最短路径。 / Absolute angle relative to installation, from −180° to +180° along the shortest path. |
+| 舵机限速 / Servo limit `limit` | 0–512 RPM，新节点默认 30，0 刹停。 / Servo speed limit in RPM, 0–512. New nodes default to 30. Zero brakes. |
+| 实测角度 / Actual angle `angle` | 输出薄片相对安装零位的角度。 / Plate angle relative to the installed position. |
+| 实测转速 / Actual RPM `rpm` | 输出薄片相对轴承本体的转速。 / Plate speed relative to the housing. |
+| 已到位 / At target `arrived` | 舵机有动力且误差在 1° 内、转速在 ±1 RPM 内时输出 1，否则输出 0。 / A powered servo outputs 1 within 1° and ±1 RPM, otherwise 0. |
 
-四个输入都能手调或接线，运行中可以切换模式。试用舵机时，设 `mode = 1`、`angle = 90`、`limit = 30`，从零位顺时针转四分之一圈。要从蓝图机控制，在轴承侧栏允许外部控制，再按下方的 `pos` 规则填写坐标。
+四个输入都能手调或接线，运行中可以切换模式。试用时切到「舵机模式」，将「目标角度」设为 90°、「舵机限速」设为 30 RPM，薄片会从零位顺时针转四分之一圈。
 
-Each input can be wired or set manually. Change modes while running. For a quarter-turn clockwise from zero, set `mode = 1`, `angle = 90` and `limit = 30`. For blueprint computer control, enable nearby graphs in the bearing panel and follow the `pos` rules below.
+Each input can be wired or set manually. Change modes while running. For a quarter-turn clockwise from zero, select **Servo mode**, set **Angle** to 90° and **Limit** to 30 RPM.
 
 **拆卸会释放载荷。** 断动力、过载或停止控制图时，轴承仍连接，负载可以自由转动。拆除任一端时薄片和本体一起移除，载荷留在原地成为独立物理体。正常采掘获得一个空白轴承，潜行扳手额外保留图和设置。拆卸前先支撑重物。
 
@@ -56,14 +66,14 @@ Each input can be wired or set manually. Change modes while running. For a quart
 
 | 周期变距输入 / Cyclic Pitch | 范围 / Range | 操作 / Action |
 |---|---|---|
-| `yawRpm` | −1 … +1 | 转速差动，每层最多增减指令转速的 20%，各自限速 ±512 RPM / Up to ±20% per disk, capped at ±512 RPM |
-| `yawPitch` | −1 … +1 | 总距差动，每层最多增减 10°，几何攻角限 ±90° / Up to ±10° per disk, capped at ±90° |
+| 转速差动 / RPM yaw `yawRpm` | −1 … +1 | 每层最多增减指令转速的 20%，各自限速 ±512 RPM / Up to ±20% per disk, capped at ±512 RPM |
+| 桨距差动 / Pitch yaw `yawPitch` | −1 … +1 | 每层最多增减 10°，几何攻角限 ±90° / Up to ±10° per disk, capped at ±90° |
 
-两个滑块可独立接线，也可同时使用。在编辑区拖动右侧滚动条查看末行。差动力矩绕旋翼轴作用。竖放时，正常起飞攻角下正值使机头向右，负值向左。回中后恢复等速反转，保留已积累的相位差和物理惯性。原 `rpm` 和 `pitch` 输出分别显示输入端桨盘的实际转速和第一片攻角。外部图可指向任一格。
+两个滑块可独立接线，也可同时使用。在编辑区拖动右侧滚动条查看末行。差动力矩绕旋翼轴作用。竖放时，正常起飞攻角下正值使机头向右，负值向左。回中后恢复等速反转，保留已积累的相位差和物理惯性。「实际转速」和「首片桨距」只报告输入端桨盘的数据。
 
 Place `csc_aviation:coaxial_rotor` with two free blocks along its axis. Right-click either half to open the shared graph. Switch disks in Block → Coaxial Rotor Hub. Lower and upper become input and outer when mounted horizontally. Each disk starts with four plates. Both share the count, with independent angles, cargo and retraction. Retract one blade, a disk or the entire assembly. Clear and retract both slots before deleting a pair. Dismantling either half or a linked plate packs all cargo into one hub.
 
-The disks sit 0.25 and 1.75 blocks from the input face. The outer disk starts half a blade spacing ahead. At zero pitch, face the sails of both disks toward the cap. Balanced sails largely cancel reaction torque. Asymmetric loads and airflow can still produce yaw. Stress is the sum of both disks. Drag the editor scrollbar to reach the two independently wireable yaw sliders. They can be combined. Differential torque acts around the rotor axis. For upright hubs under normal lift, positive turns right and negative turns left. Neutral restores equal opposite speeds, preserving phase and inertia. The two outputs report input-disk RPM and its first blade's pitch. Remote control accepts either half. Single rotors ignore both yaw inputs.
+The disks sit 0.25 and 1.75 blocks from the input face. The outer disk starts half a blade spacing ahead. At zero pitch, face the sails of both disks toward the cap. Balanced sails largely cancel reaction torque. Asymmetric loads and airflow can still produce yaw. Stress is the sum of both disks. Drag the editor scrollbar to reach the two independently wireable yaw sliders. They can be combined. Differential torque acts around the rotor axis. For upright hubs under normal lift, positive turns right and negative turns left. Neutral restores equal opposite speeds, preserving phase and inertia. The two outputs report input-disk RPM and its first blade's pitch. Single rotors ignore both yaw inputs.
 
 ## 桨根间距 / Blade spacing
 
@@ -83,15 +93,14 @@ Mount the hub and motor on a movable Sable carrier. Fit four Create white sails 
 
 ## 控制和保存 / Controls and storage
 
-- 正对端盖看，摇杆向上（`+y`）沿箭头，向右（`+x`）朝桨盘右侧。横放时推力沿水平轴向，变距方向随载具转动。新节点的变距幅度 `s` 默认为 10°。旧图保留原值，`s=0°` 时摇杆不起作用。回中后所有桨叶恢复基础攻角，机身保留惯性，不自动回正或抵消偏航。
-- `drive` 是共用输入。关闭 `rpmMode` 时油门范围为 ±1，开启后直接输入 ±512 RPM。`reverse` 将指令取反。接线的控件只显示反馈，x、y 独立判断。两个输出分别是实际转速与第一片攻角。
-- 外部图默认关闭。打开核心的控制开关后，外部节点可在 `pos` 输入目标绝对坐标 `x y z`。必须同维度、同一 Sable 子级或都在主世界坐标系、区块已加载且相距不超过 64 格。本机图优先。
+- 正对端盖看，「前后倾斜」（`y`）为正时沿箭头前倾，「左右倾斜」（`x`）为正时向桨盘右侧倾斜。横放时推力沿水平轴向，变距方向随载具转动。新节点的变距幅度 `s` 默认为 10°。旧图保留原值，`s=0°` 时摇杆不起作用。回中后所有桨叶恢复基础桨距，机身保留惯性，不自动回正或抵消偏航。
+- 「油门/转速」（`drive`）共用一个输入。「驱动方式」（`rpmMode`）选择油门（`throttle`，±1）或目标转速（`rpm`，±512 RPM）。「转向」（`reverse`）切到反转时将指令取反。接线优先于手调，信号为 0 也生效。摇杆两轴可分别接线。输出为「实际转速」（`rpm`）和「首片桨距」（`pitch`）。
 - 用潜行扳手保留图和结构。普通采掘空核心得到空白物品，带结构时保留数据。移动装置、超限结构或尚未加载的底座会阻止收起。单轴上限 64 格，携带数据预算 1.5 MiB。
 - 蓝图打印前先收起全部叶片。只接受可核价的静态方块，单种材料合计最多一组，快照总预算 1 MiB。容器和其他方块实体仅支持搬运，不支持打印。
 
 Looking at the cap, push up (`+y`) along the arrow or right (`+x`) toward the right side of the disk. Horizontal rotors produce thrust along their shaft. Both control axes turn with the craft. New nodes start with 10° of cyclic amplitude (`s`). Existing nodes keep their settings, including 0° to disable cyclic pitch. Centering the stick returns all blades to collective pitch while the hull retains its inertia. There is no automatic leveling or yaw compensation.
 
-The shared `drive` pin takes ±1 throttle or ±512 RPM according to `rpmMode`. The `reverse` switch negates the command. Wired axes are read-only individually. Outputs report actual RPM and the first blade's pitch. Remote graphs require explicit opt-in, an absolute `x y z` target in the same loaded coordinate frame and a distance of at most 64 blocks. The local graph has priority.
+**Drive** (`rpmMode`) selects throttle (`throttle`, ±1) or speed (`rpm`, ±512 RPM) for the shared **Throttle/RPM** input (`drive`). **Direction · Reverse** (`reverse`) negates the command. Wired values override manual settings even at zero. Each stick axis can be wired separately. Outputs report **Actual RPM** (`rpm`) and **Blade 1 pitch** (`pitch`).
 
 Sneak-wrench to keep the graph and cargo. Mining an empty hub drops a blank item. Stop moving contraptions before retracting. A stored blade spans at most 64 blocks per axis. Packed item data is limited to 1.5 MiB. Retract all blades before printing. Only safely priced static blocks can be printed, with one stack per material and a 1 MiB total template budget. Move containers with a wrench instead.
 
@@ -103,9 +112,9 @@ Java 21 · Minecraft 1.21.1 · NeoForge 21.1.233 · Create 6.0.10 · CSC 1.3.0 �
 
 This branch includes a [locally patched Sable 1.2.2](docs/sable-gyro.md) in `libs/`. It fixes orientation-dependent drift and affects all Sable bodies with gyroscopic forces enabled. Replace stock Sable with the `-gyro.1.jar` on the client for single-player, or on both server and clients for multiplayer. Keep only one Sable JAR and restart. Updating Aviation alone leaves the original physics in place.
 
-主模组与附属放在同级目录。请使用本工作树的配套主模组编译并安装，以启用新节点 10° 默认值、俯视图和侧栏刷新。旧版 CSC 不支持数值初始值时，新建旋翼节点的变距幅度和舵机节点的限速均为零。多人游戏两端请使用相同的主模组和附属包，设置协议已升级到 4。
+主模组与附属放在同级目录。编译和运行均需要 CSC 的 `CustomNodes.registerCategory` 与 `CustomNodes.registerLegacyParameters` 接口。旧图加载时保留原接线和两项差动值。原来在蓝图机上使用的航空控制节点需要移到对应设备的图中。多人游戏两端请安装相同的主模组和附属包，设置协议为 5。
 
-Keep the two repositories side by side. Build and install the matching host for the 10° default, mount diagram and live settings refresh. Older hosts without numeric defaults start cyclic amplitude and servo speed limits at zero. Install matching host and addon builds on both sides of multiplayer connections. Settings use protocol 4.
+Keep the two repositories side by side. Building and running require CSC with `CustomNodes.registerCategory` and `CustomNodes.registerLegacyParameters`. Existing graphs retain wiring and both yaw settings. Move any aviation controls previously on a blueprint computer to the corresponding device’s graph. Install matching host and addon builds on both sides of multiplayer connections. Settings use protocol 5.
 
 ```sh
 (cd ../create-schematic-compute && sh gradlew jar --no-daemon)
