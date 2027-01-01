@@ -6,6 +6,10 @@ An aviation addon for Create: Schematic Compute with cyclic-pitch rotors and a p
 
 ## 上手 / Quick start
 
+在创造物品栏打开**机械动力：蓝图计算机**页。`CSC: AVIATION` 横幅下依次是周期变距旋翼核心、共轴反桨核心和物理轴承。鼠标悬停在横幅上时旋翼转动。航空不再单设创造页，三个方块仍可直接搜索。
+
+Open the **Create: Schematic Compute** creative tab. Under `CSC: AVIATION` you’ll find the Cyclic Pitch Rotor Hub, Coaxial Rotor Hub and Physics Bearing, in that order. Hover over the banner to spin the rotors. This section replaces the separate Aviation tab. All three blocks remain searchable.
+
 右键打开设备自己的图，在添加节点菜单或侧栏节点库里展开**航空**。单旋翼和共轴核心可添加「周期变距」，物理轴承可添加「物理轴承」。节点只控制所在设备，装在 Sable 飞行器上也无需填写坐标。名称、引脚和控件随游戏语言切换。悬停查看范围、方向和接线规则。下文用反引号标出参数键。
 
 Right-click the device and open **Aviation** in its add-node menu or sidebar library. Single and coaxial hubs offer **Cyclic Pitch**. Bearings offer **Physics Bearing**. Each node controls its own device, including on Sable craft. Names, pins and controls follow the game language. Hover for ranges, directions and wiring rules. Parameter keys appear in backticks below.
@@ -112,9 +116,9 @@ Java 21 · Minecraft 1.21.1 · NeoForge 21.1.233 · Create 6.0.10 · CSC 1.3.0 �
 
 This branch includes a [locally patched Sable 1.2.2](docs/sable-gyro.md) in `libs/`. It fixes orientation-dependent drift and affects all Sable bodies with gyroscopic forces enabled. Replace stock Sable with the `-gyro.1.jar` on the client for single-player, or on both server and clients for multiplayer. Keep only one Sable JAR and restart. Updating Aviation alone leaves the original physics in place.
 
-主模组与附属放在同级目录。编译和运行均需要 CSC 的 `CustomNodes.registerCategory` 与 `CustomNodes.registerLegacyParameters` 接口。旧图加载时保留原接线和两项差动值。原来在蓝图机上使用的航空控制节点需要移到对应设备的图中。多人游戏两端请安装相同的主模组和附属包，设置协议为 5。
+主模组与附属放在同级目录。编译和运行均需要 CSC 的 `CreativeTabSections.register`、`CustomNodes.registerCategory` 和 `CustomNodes.registerLegacyParameters` 接口。旧图加载时保留原接线和两项差动值。原来在蓝图机上使用的航空控制节点需要移到对应设备的图中。多人游戏两端请安装相同的主模组和附属包，设置协议为 5。
 
-Keep the two repositories side by side. Building and running require CSC with `CustomNodes.registerCategory` and `CustomNodes.registerLegacyParameters`. Existing graphs retain wiring and both yaw settings. Move any aviation controls previously on a blueprint computer to the corresponding device’s graph. Install matching host and addon builds on both sides of multiplayer connections. Settings use protocol 5.
+Keep the two repositories side by side. Building and running require CSC with `CreativeTabSections.register`, `CustomNodes.registerCategory` and `CustomNodes.registerLegacyParameters`. Existing graphs retain wiring and both yaw settings. Move any aviation controls previously on a blueprint computer to the corresponding device’s graph. Install matching host and addon builds on both sides of multiplayer connections. Settings use protocol 5.
 
 ```sh
 (cd ../create-schematic-compute && sh gradlew jar --no-daemon)
