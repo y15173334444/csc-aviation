@@ -121,6 +121,15 @@ public final class Aviation {
                 missing);
         }
 
+        // 同一 1.3.0 版本下也有不带教程的构建。两端都检查主模组包，专服不加载客户端类。
+        // Some 1.3.0 builds lack tutorials. Check the host on both sides without loading client classes.
+        if (CustomNodes.class.getResource("client/CustomNodeTutorials.class") == null
+                || CustomNodes.class.getResource("client/NodeTutorial$Panel.class") == null) {
+            throw new IllegalStateException(
+                "航空附属需要节点编辑区教程接口，请更新蓝图计算机。"
+                    + " / CSC Aviation requires CustomNodeTutorials.register and NodeTutorial.Panel. Update Create: Schematic Compute.");
+        }
+
         BLOCKS.register(modEventBus);
         ITEMS.register(modEventBus);
         BLOCK_ENTITIES.register(modEventBus);

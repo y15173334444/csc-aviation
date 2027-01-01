@@ -3,8 +3,9 @@
 > 日期 / Date：2026-12-07
 > 状态 / Status：✅ v4 动力、变距、收放、控制与交互已实现。两格共轴反桨与差动偏航见 §3.2 和 §4.2。客户端实测与兼容范围见 §7。
 > 扩展设备：✅ 独立物理轴承和舵机模式见 §3.3，[节点用法](../README.md#物理轴承--physics-bearing)见使用说明。
+> 节点教程 ✅ [周期变距和物理轴承](../README.md#节点教程--node-tutorials)均包含手调和接线演示、可跳过的练习。播放流程与 CSC 接口要求见 §3.5。
 > 仓 / Repo：`csc-aviation`（CSC: Aviation）
-> 基线 / Base：CSC `csc-aviation` @ `b56337a2` + 侧栏扩展（ApiVersion 0.1.0）；Create `6.0.10+mc1.21.1`；Sable `1.2.2`
+> 配套版本 / Dependencies · [CSC 固定提交 / Pinned CSC revision](../.github/workflows/pr-test.yml)（含 `NodeTutorial.Panel`） · Create `6.0.10+mc1.21.1` · Sable `1.2.2`
 
 本文把用户 2026-12-07 的口述定稿（v4）原文落成仓库文档，随后按机制补上实现映射。
 用户原文是唯一需求权威；实现映射与缺口分析是本文新增内容。
@@ -122,6 +123,25 @@ Each arm extends from its disk center to the interpolated position of its plate.
 ### 3.4 创造物品栏
 
 ✅ [Aviation](../src/main/java/io/github/y15173334444/csc_aviation/Aviation.java) 在构造期通过 `CreativeTabSections.register` 把三件物品按单旋翼、共轴和物理轴承的顺序登记到 CSC 页。分区为 `csc_aviation:aviation`，顺序值 100。`csc_aviation:banner` 是 12 帧的独占 GUI 横幅，每帧 162×18，悬停时每 2 tick 换帧。附属不注册创造页，薄片和共轴上层仍由本体生成。可用 Node.js 22 及以上版本运行[横幅生成脚本](../assets-src/creative_tab_banner/render-banner.mjs)重建贴图和动画元数据。
+
+### 3.5 手调与接线教程 / Manual controls and wiring
+
+在画布或右侧常驻节点库中悬停节点，长按 `W` 进课。点击节点标题右上角的 ▶ 或按空格推进对白，展开后自动逐项演示并高亮控件。演示可以「跳至结果」，在结果页可选「再演示」或「继续」。开场和练习邀请均可选「进入接线」。
+
+Hover over a node on the canvas or in the sidebar library and hold `W`. Click ▶ in the title or press `Space` to advance. The demo opens the controls and highlights each one in turn. **Skip** jumps to the result, where **Replay** and **Next** are available. Choose **Wiring** at the start or at the invitation to go straight to wiring.
+
+「我来试试」从折叠的默认节点开始。玩家先点 ▶，再操作当前高亮的控件。松手时按目标值和容差判定，达标后保留当前值并切换到下一项。中途可选「跳过练习」。接线阶段使用新的示例图，手调值恢复默认。课程只显示示例指令，不读取玩家设备的实测值，也不发送设备控制指令。
+
+**Try it** starts with a collapsed node at its defaults. Click ▶ and use the highlighted control. Releasing the mouse checks the value against the goal’s tolerance. Each completed step keeps its setting for the next step. **Skip practice** is available throughout. Wiring starts on a fresh example graph at default settings. The lesson displays example commands without reading or controlling the player’s device.
+
+| 课程 / Lesson | 演示 / Demonstration | 手调目标 / Practice goals |
+| --- | --- | --- |
+| 周期变距 / Cyclic Pitch | 单旋翼和共轴共用。演示驱动方式、转向、转速、油门、基础桨距、变距幅度和摇杆两轴。演示自动滚到两项共轴差动。实际编辑时可拖动右侧滚动条。 / Both hubs share the drive, direction, speed, throttle, pitch, range and stick demo. The demo scrolls to the two coaxial yaw controls automatically. In the editor, drag the scrollbar on the right. | `throttle` 0.25 ± 0.03 → `x` 1 ± 0.1。只检查左右轴。 / Only the horizontal stick axis is checked. |
+| 物理轴承 / Physics Bearing | 从 128 RPM 切到舵机，设 90° 并把限速从 30 调至 60 RPM。 / Switch from 128 RPM to servo mode, set 90° and raise the limit from 30 to 60 RPM. | `mode` 1 → `angle` 90° ± 3°。限速保留默认 30 RPM。 / The limit stays at its default of 30 RPM. |
+
+[客户端注册](../src/main/java/io/github/y15173334444/csc_aviation/client/AviationClient.java)和节点注册共用同一份 `CustomNodeType` 声明。[课程脚本](../src/main/java/io/github/y15173334444/csc_aviation/client/AviationTutorials.java)在 `NodeTutorial.Panel` 中用 `Adjustment` 和 `Goal` 按参数键指定演示和练习，接线仍按稳定引脚 ID 匹配。编译和运行都要求 CSC 同时提供 `CustomNodeTutorials.register` 和 `NodeTutorial.Panel`。旧版 1.3.0 开发包仅有接线接口时也需升级。
+
+The [client setup](../src/main/java/io/github/y15173334444/csc_aviation/client/AviationClient.java) reuses the registered `CustomNodeType` instance. The [lesson scripts](../src/main/java/io/github/y15173334444/csc_aviation/client/AviationTutorials.java) use `Adjustment` and `Goal` in `NodeTutorial.Panel` to address controls by parameter key. Wiring uses stable pin IDs. Both compilation and runtime require CSC with `CustomNodeTutorials.register` and `NodeTutorial.Panel`. Upgrade older 1.3.0 builds that only support wiring tutorials.
 
 ## 4. 传动、控制与逐叶变距
 

@@ -50,6 +50,7 @@ public final class AviationClient {
     @SubscribeEvent
     public static void onClientSetup(FMLClientSetupEvent event) {
         event.enqueueWork(() -> {
+            AviationTutorials.register();
             BlockSettingsPanels.register(Aviation.CYCLIC_ROTOR.getId().toString(), new RotorPanel(false));
             BlockSettingsPanels.register(Aviation.COAXIAL_ROTOR.getId().toString(), new RotorPanel(true));
         });
