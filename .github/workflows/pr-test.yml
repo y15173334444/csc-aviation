@@ -30,7 +30,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: y15173334444/create-schematic-compute
-          ref: 44c164ccf604b23247f46c95389c50a4b284cde0
+          ref: 8162287ce5d2287f74eccca7196ca98218dc2c4b
           path: create-schematic-compute
           persist-credentials: false
 
