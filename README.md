@@ -4,6 +4,15 @@
 
 An aviation addon for Create: Schematic Compute with cyclic-pitch rotors and a physical bearing with servo control. Single and two-block coaxial hubs drive 1–8 independent Sable blade bases per disk. Blades follow the vehicle and change pitch individually. The hub transfers Sable’s native sail lift, drag and moments to the carrier.
 
+<a id="repository-index"></a>
+## 仓库索引 / Repository index
+
+| 仓库 / Repository | 定位 / Role | 内容 / Features |
+| --- | --- | --- |
+| [create-schematic-compute](https://github.com/y15173334444/create-schematic-compute) | 主仓 / Core | 蓝图计算机、节点图编辑器与附属开发 API / Programmable computers, node graph editor and public addon API |
+| [csc-aviation](https://github.com/y15173334444/csc-aviation)（航空） | **主力附属 / Flagship addon** | 周期变距旋翼、共轴反桨核心与物理轴承 / Cyclic-pitch rotors, coaxial hubs and physics bearings |
+| [csc-electric-push](https://github.com/y15173334444/csc-electric-push)（电推） | **实战示例 / Practical example** | 用「推进比例」节点和「最大推力」滑块控制 Sable 推进器 / Control a Sable thruster with the Push Ratio node and the Max thrust slider |
+
 ## 上手 / Quick start
 
 在创造物品栏打开**机械动力：蓝图计算机**页。`CSC: AVIATION` 横幅下依次是周期变距旋翼核心、共轴反桨核心和物理轴承。鼠标悬停在横幅上时旋翼转动。航空不再单设创造页，三个方块仍可直接搜索。
