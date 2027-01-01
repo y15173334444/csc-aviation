@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "facing=up": {"model": "csc_aviation:block/bearing_plate"},
+    "facing=down": {"model": "csc_aviation:block/bearing_plate", "x": 180},
+    "facing=north": {"model": "csc_aviation:block/bearing_plate", "x": 270, "y": 180},
+    "facing=east": {"model": "csc_aviation:block/bearing_plate", "x": 270, "y": 270},
+    "facing=south": {"model": "csc_aviation:block/bearing_plate", "x": 270},
+    "facing=west": {"model": "csc_aviation:block/bearing_plate", "x": 270, "y": 90}
+  }
+}

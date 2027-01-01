@@ -1,5 +1,7 @@
 {
   "itemGroup.csc_aviation": "机械动力：蓝图计算机 — 航空",
+  "block.csc_aviation.physics_bearing": "物理轴承",
+  "block.csc_aviation.bearing_plate": "物理轴承薄片",
   "block.csc_aviation.cyclic_rotor": "周期变距旋翼核心",
   "block.csc_aviation.cyclic_rotor.top_hint": "横向放置时端面箭头朝上",
   "gui.csc_aviation.rotor.title": "旋翼核心",

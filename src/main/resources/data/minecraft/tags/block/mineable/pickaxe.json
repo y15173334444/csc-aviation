@@ -4,6 +4,8 @@
     "csc_aviation:cyclic_rotor",
     "csc_aviation:coaxial_rotor",
     "csc_aviation:coaxial_rotor_top",
-    "csc_aviation:blade_base"
+    "csc_aviation:blade_base",
+    "csc_aviation:physics_bearing",
+    "csc_aviation:bearing_plate"
   ]
 }
